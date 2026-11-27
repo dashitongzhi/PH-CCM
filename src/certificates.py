@@ -271,13 +271,114 @@ def theorem1_delta_iss_bound(
     w_bar: float,
     T: float,
     delta_ref: float = 0.0,
+    delta_geo: float = 0.0,
+    b_bar: float = 1.0,
 ) -> float:
-    """Theorem 1 analytical terminal tracking error upper bound."""
+    """Theorem 1 analytical terminal tracking error upper bound (including reference & geodesic quadrature defects)."""
     sqrt_k = math.sqrt(max(kappa_w, 1.0))
+    total_pert = delta_m + w_bar + delta_ref + b_bar * delta_geo
     return float(
         sqrt_k * math.exp(-lam_c * T) * init_err
-        + (sqrt_k / max(lam_c, 1e-6)) * (delta_m + w_bar + delta_ref)
+        + (sqrt_k / max(lam_c, 1e-6)) * total_pert
     )
+
+
+@torch.no_grad()
+def decompose_block_pac_bayes_kl(
+    controller,
+    theta_init: List[torch.Tensor],
+    sigma_q_struct: float = 0.0070,
+    sigma_p_struct: float = 0.12,
+    sigma_net: float = 0.0120,
+) -> Dict[str, float]:
+    """Exact block-diagonal Gaussian KL decomposition across structural matrices (incl. K0) and MLP blocks."""
+    is_struct_fn = getattr(
+        controller,
+        "is_struct_param",
+        lambda n: any(k in n for k in ("L_H", "J0", "R0", "C0", "K0", "log_pot_w")),
+    )
+    d_struct = 0
+    d_k0 = 0
+    d_net = 0
+    sq_struct = 0.0
+    sq_net = 0.0
+    for (pname, p_cur), p_init in zip(controller.named_parameters(), theta_init):
+        diff_sq = float(((p_cur.detach() - p_init.to(p_cur.device)) ** 2).sum().item())
+        if is_struct_fn(pname):
+            d_struct += p_cur.numel()
+            if "K0" in pname:
+                d_k0 += p_cur.numel()
+            sq_struct += diff_sq
+        else:
+            d_net += p_cur.numel()
+            sq_net += diff_sq
+    ratio_s = (sigma_q_struct ** 2) / (sigma_p_struct ** 2)
+    kl_struct_var = 0.5 * float(d_struct) * (ratio_s - 1.0 - math.log(ratio_s))
+    kl_struct_disp = 0.5 * sq_struct / (sigma_p_struct ** 2)
+    kl_net_disp = 0.5 * sq_net / (sigma_net ** 2)
+    return {
+        "d_struct": float(d_struct),
+        "d_k0": float(d_k0),
+        "k0_struct_frac": float(d_k0 / max(d_struct, 1)),
+        "d_net": float(d_net),
+        "kl_struct_var": float(kl_struct_var),
+        "kl_struct_disp": float(kl_struct_disp),
+        "kl_net_disp": float(kl_net_disp),
+        "kl_total": float(kl_struct_var + kl_struct_disp + kl_net_disp),
+    }
+
+
+def audit_geodesic_quadrature_defect(
+    controller,
+    x: torch.Tensor,
+    x_star: torch.Tensor,
+    u_star: torch.Tensor,
+    q_ref: int = 25,
+    iters_ref: int = 4,
+) -> Dict[str, float]:
+    """Quantify deployed (Q=5, I_geo=1) bubble quadrature actuation error vs high-order Gauss-Legendre reference."""
+    controller.eval()
+    u_deploy = controller.control(x, x_star, u_star)
+    u_eq = controller.control(x_star, x_star, u_star)
+    zero_err_defect = float(torch.norm(u_eq - u_star, dim=-1).max().item())
+
+    # High-order Gauss-Legendre nodes on [0, 1] with multi-step bubble refinement
+    xi, wi = np.polynomial.legendre.leggauss(q_ref)
+    s_ref = torch.tensor(0.5 * (xi + 1.0), dtype=x.dtype, device=x.device).view(1, q_ref, 1)
+    w_ref = torch.tensor(0.5 * wi, dtype=x.dtype, device=x.device).view(1, q_ref, 1)
+
+    B, n = x.shape
+    diff = x - x_star
+    with torch.enable_grad():
+        c = torch.zeros_like(diff, requires_grad=True)
+        for _ in range(iters_ref):
+            bubble = 4.0 * s_ref * (1.0 - s_ref)
+            dbubble = 4.0 * (1.0 - 2.0 * s_ref)
+            gamma = x_star.unsqueeze(1) + s_ref * diff.unsqueeze(1) + bubble * c.unsqueeze(1)
+            gamma_s = diff.unsqueeze(1) + dbubble * c.unsqueeze(1)
+            W_flat = controller.metric(gamma.reshape(B * q_ref, n))
+            sol = torch.linalg.solve(W_flat, gamma_s.reshape(B * q_ref, n, 1)).squeeze(-1)
+            e_nodes = (gamma_s.reshape(B * q_ref, n) * sol).sum(dim=-1).view(B, q_ref, 1)
+            energy = (e_nodes * w_ref).sum()
+            grad_c = torch.autograd.grad(energy, c)[0]
+            c = (c - 0.15 * grad_c).detach().requires_grad_(True)
+    with torch.no_grad():
+        bubble = 4.0 * s_ref * (1.0 - s_ref)
+        dbubble = 4.0 * (1.0 - 2.0 * s_ref)
+        gamma = x_star.unsqueeze(1) + s_ref * diff.unsqueeze(1) + bubble * c.detach().unsqueeze(1)
+        gamma_s = diff.unsqueeze(1) + dbubble * c.detach().unsqueeze(1)
+        K_flat = controller.gain(gamma.reshape(B * q_ref, n))
+        du_flat = torch.bmm(K_flat, gamma_s.reshape(B * q_ref, n, 1)).squeeze(-1)
+        u_ref = u_star + (du_flat.view(B, q_ref, controller.cfg.ctrl_dim) * w_ref).sum(dim=1)
+        u_diff = torch.norm(u_deploy - u_ref, dim=-1)
+        e_norm = torch.norm(diff, dim=-1).clamp(min=1e-8)
+
+    return {
+        "zero_err_defect": zero_err_defect,
+        "max_u_defect": float(u_diff.max().item()),
+        "mean_u_defect": float(u_diff.mean().item()),
+        "max_rel_u_per_state_err": float((u_diff / e_norm).max().item()),
+    }
 
 
 @torch.no_grad()

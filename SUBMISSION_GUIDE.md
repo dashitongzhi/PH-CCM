@@ -17,7 +17,7 @@ grep -rn "TODO(PERSONAL_INFO)" /Users/kral/Paper/Paper7_PH-CCM_Certified_Contrac
 ```
 
 需要替换的 5 个位置：
-1. [`manuscript/main.tex`](manuscript/main.tex) 第 26–39 行：`\markboth` 期刊名与 `[Author Surname]`、`\author{[Author Full Name]}`、`[Grant / Funding Agency]`、单位/邮箱/ORCID（文末还有可选的 `IEEEbiography` 注释块，按录用/终稿要求启用）。
+1. [`manuscript/main.tex`](manuscript/main.tex) 第 42–53 行：`\markboth` 期刊名与 `[Author Surname]`、`\author{[Author Full Name]}`、`[Grant / Funding Agency]`、单位/邮箱/ORCID（文末第 459–463 行还有可选的 `IEEEbiography` 注释块，按录用/终稿要求启用）。
 2. [`submission/COVER_LETTER_IEEE.md`](submission/COVER_LETTER_IEEE.md)：日期、通讯作者姓名、职称/院系/学校/地址、邮箱与 ORCID。
 3. [`submission/DECLARATIONS_AND_METADATA.md`](submission/DECLARATIONS_AND_METADATA.md)：Funding 与 CRediT 贡献声明（若为单作者可直接删去合著提示）。
 4. [`LICENSE`](LICENSE) 与 [`CITATION.cff`](CITATION.cff)：版权所有者与软件引用作者名、ORCID（也可保留 `"The Authors"`，在录用后更新）。
@@ -27,13 +27,14 @@ grep -rn "TODO(PERSONAL_INFO)" /Users/kral/Paper/Paper7_PH-CCM_Certified_Contrac
 ```sh
 cd /Users/kral/Paper/Paper7_PH-CCM_Certified_Contraction_Control
 PY_ENV="/Users/kral/Documents/Research/MAVS-Reliability-2026-11-05/.venv/lib/python3.12/site-packages"
-PY="/Users/kral/.local/bin/python3.12"
+PY="/opt/homebrew/bin/python3.12"
 DYLD_HB="/opt/homebrew/lib:/opt/homebrew/Cellar/harfbuzz/15.2.0/lib"
 
 PYTHONPATH="$PY_ENV" $PY -B src/make_assets.py && \
-(cd manuscript && DYLD_LIBRARY_PATH="$DYLD_HB" tectonic -Z search-path=/Users/kral/.agents/skills/aris-paper-write/templates --keep-logs main.tex && cp main.pdf ../PH-CCM_Certified_Contraction_Control_IEEE.pdf) && \
+(cd manuscript && DYLD_LIBRARY_PATH="$DYLD_HB" TEXINPUTS="/Users/kral/.agents/skills/aris-paper-write/templates:" /opt/homebrew/bin/tectonic -Z search-path=/Users/kral/.agents/skills/aris-paper-write/templates --keep-logs main.tex && cp main.pdf ../PH-CCM_Certified_Contraction_Control_IEEE.pdf) && \
 PYTHONPATH="$PY_ENV" $PY -B tests/smoke_test.py && \
-DYLD_LIBRARY_PATH="$DYLD_HB" PYTHONPATH="$PY_ENV" $PY -B src/verify_paper.py
+DYLD_LIBRARY_PATH="$DYLD_HB" PYTHONPATH="$PY_ENV" $PY -B src/verify_paper.py && \
+$PY -B ~/.agents/skills/humanizer-academic/scripts/humanizer_check.py manuscript/main.tex --original manuscript/main.tex
 
 # 同步到 GitHub（若个人邮箱不想入公开历史，可先推送匿名预印版，或按需提交）
 git add -A && git commit -m "chore: update author and submission metadata" && git push origin main
@@ -45,7 +46,7 @@ git add -A && git commit -m "chore: update author and submission metadata" && gi
 
 | 优先级 | 目标期刊 | 核心适配点与审稿口味 | 版面与系统提醒 | Cover Letter 与附件配置 |
 |---|---|---|---|---|
-| **首选主冲 (1st)** | ***IEEE Transactions on Automatic Control* (`IEEE TAC`)** | 控制理论第一顶刊；最看重 **Port-Hamiltonian 被动性 + 黎曼收缩度量 + 完整三层定理证明（$\delta$-ISS + 二阶 Weyl 球 + 宽度无关 PAC-Bayes）**，且本文 4 域含电网/四旋翼/PDE/生物网络，理论深度与验证维度契合 Regular Paper | `IEEEtran` 双栏 Regular Paper（当前 **13 页**，符合 12–14 页主流预算；`0.00 pt` 超框、`0` 严重欠满行） | 直接使用 [`submission/COVER_LETTER_IEEE.md`](submission/COVER_LETTER_IEEE.md) 与 §2 **Option A**（185 词紧凑摘要） |
+| **首选主冲 (1st)** | ***IEEE Transactions on Automatic Control* (`IEEE TAC`)** | 控制理论第一顶刊；最看重 **Port-Hamiltonian 被动性 + 黎曼收缩度量 + 完整三层定理证明（$\delta$-ISS + 二阶 Weyl 球 + 宽度无关 PAC-Bayes）**，且本文 4 域含电网/四旋翼/PDE/生物网络，理论深度与验证维度契合 Regular Paper | `IEEEtran` 双栏 Regular Paper（当前 **13 页**，符合 12–14 页主流预算；`0.00 pt` 超框、`0` 欠满行/列、`0` 字体/书签警告） | 直接使用 [`submission/COVER_LETTER_IEEE.md`](submission/COVER_LETTER_IEEE.md) 与 §2 **Option A**（185 词紧凑摘要） |
 | **同档并行首选 (1st alt.)** | ***Automatica* (Elsevier)** | 控制理论双雄之一，偏好极清晰的定理陈述、Riemannian contraction 与 passivity-based control (IDA-PBC 衔接) 以及有限样本统计保证对比 | Elsevier PaperPlaza / Editorial Manager 投稿系统；若外审转终稿需换 `autart` 模板并附 5 条 Highlights | 使用 [`DECLARATIONS_AND_METADATA.md`](submission/DECLARATIONS_AND_METADATA.md) §2 Option A（`<200` 词）与 §5 5 条 Highlights（全部 `<= 85` 字符） |
 | **工程重器稳妥备选 (2nd)** | ***IEEE Transactions on Control Systems Technology* (`IEEE TCST`)** | 偏重可落地的实时工程控制与硬件算力证据；极其欣赏 **IEEE 39 节点电网短路故障、吊重四旋翼、$n=64\text{--}256$ 2D PDE 实时性（胜 NMPC `6.7x–10.4x`）及 `allow_tf32=False` 数值精度发现** | `IEEEtran` 双栏 13 页直接适用，将 Cover Letter 中的期刊名改写为 *IEEE TCST* 即可 | 使用 `COVER_LETTER_IEEE.md` 与 `DECLARATIONS_AND_METADATA.md` §2 Option B |
 

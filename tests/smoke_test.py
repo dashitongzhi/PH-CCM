@@ -12,7 +12,12 @@ sys.path.insert(0, str(SRC_DIR))
 
 from baselines import NeuralLyapunovController, NMPCController, PHOnlyController, SafeRLController
 from benchmarks import build_domain
-from certificates import evaluate_formal_certificates, theorem1_delta_iss_bound
+from certificates import (
+    audit_geodesic_quadrature_defect,
+    decompose_block_pac_bayes_kl,
+    evaluate_formal_certificates,
+    theorem1_delta_iss_bound,
+)
 from ph_ccm import PHCCMConfig, PHCCMController
 
 
@@ -61,7 +66,19 @@ def main() -> None:
         )
         iss_b = theorem1_delta_iss_bound(1.0, cert["kappa_w"], cfg.lam_c, 0.1, 0.2, 2.0)
         iss_b_ref = theorem1_delta_iss_bound(1.0, cert["kappa_w"], cfg.lam_c, 0.1, 0.2, 2.0, delta_ref=0.05)
-        assert iss_b > 0.0 and iss_b_ref > iss_b
+        iss_b_geo = theorem1_delta_iss_bound(1.0, cert["kappa_w"], cfg.lam_c, 0.1, 0.2, 2.0, delta_ref=0.05, delta_geo=0.02, b_bar=1.5)
+        assert iss_b > 0.0 and iss_b_ref > iss_b and iss_b_geo > iss_b_ref
+
+        q_audit = audit_geodesic_quadrature_defect(ctrl, x, xs, us, q_ref=15, iters_ref=3)
+        assert q_audit["zero_err_defect"] < 1e-6 and np.isfinite(q_audit["max_u_defect"])
+
+    # Verify exact block-diagonal KL structural parameter count at n=256, m=64 (Section VIII & Appendix C)
+    cfg_256 = PHCCMConfig(state_dim=256, ctrl_dim=64, hidden=40, train_steps=1)
+    ctrl_256 = PHCCMController(cfg_256)
+    init_256 = [p.detach().clone() for p in ctrl_256.parameters()]
+    kl_256 = decompose_block_pac_bayes_kl(ctrl_256, init_256)
+    assert int(kl_256["d_struct"]) == 24864 and int(kl_256["d_k0"]) == 16384 and int(kl_256["d_net"]) == 379936
+    assert 58000.0 <= kl_256["kl_struct_var"] <= 59000.0
 
     # Verify all baselines execute cleanly on Quadrotor-Payload
     dom = build_domain("Quadrotor-Payload", device)

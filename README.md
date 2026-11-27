@@ -28,11 +28,11 @@ Paper7_PH-CCM_Certified_Contraction_Control/
 │   ├── benchmarks.py                              # 4 nonlinear RK4 control domains (n=6..256 PDE scaling)
 │   ├── ph_ccm.py                                  # Strongly convex PH plant, bounded W(x), gain K(x), geodesic control
 │   ├── baselines.py                               # Neural-Lyapunov, Safe-RL, NMPC, PH-only (IDA-PBC)
-│   ├── certificates.py                            # Theorems 1-3 (delta-ISS, exact 2nd-order L_F^(2), full-pool PAC-Bayes)
+│   ├── certificates.py                            # Theorems 1-3 (delta-ISS + quadrature audit, exact L_F^(2), block-KL PAC-Bayes)
 │   ├── run_phccm_suite.py                         # Main A100 4-domain 10-seed + N=1,000,000 + 3x stress + n=64..256 scaling
 │   ├── run_pareto_supp.py                         # Supplementary A100 5-seed N=1,000,000, R-sweep Pareto, & n=256 diagnostic
 │   ├── make_assets.py                             # Publication vector figure (8) & LaTeX table (6) generator
-│   └── verify_paper.py                            # Automated consistency, font/layout, page-count, & certificate verifier
+│   └── verify_paper.py                            # Zero-warning typography, page-count, T1-font, & certificate verifier
 ├── tests/
 │   └── smoke_test.py                              # Offline fast regression & mathematical unit checks across 4 domains
 └── results/
@@ -86,25 +86,26 @@ Using Python 3.12 with the shared workspace package library (`site-packages`), a
 
 ```sh
 PY_ENV="/Users/kral/Documents/Research/MAVS-Reliability-2026-11-05/.venv/lib/python3.12/site-packages"
-PY="/Users/kral/.local/bin/python3.12"
+PY="/opt/homebrew/bin/python3.12"
 DYLD_HB="/opt/homebrew/lib:/opt/homebrew/Cellar/harfbuzz/15.2.0/lib"
 
-# 1. Offline smoke test & mathematical unit checks across all 4 domains and baselines
-PYTHONPATH="$PY_ENV" $PY -B tests/smoke_test.py
-
-# 2. Supplementary 5-seed repeatability & R-Pareto frontier (runs locally in ~35 min on CPU, or faster on GPU)
-PYTHONPATH="$PY_ENV" $PY -B src/run_pareto_supp.py
-
-# 3. Regenerate all 8 publication PDF figures and 6 LaTeX tables
+# 1. Regenerate all 8 publication PDF figures and 6 LaTeX tables
 PYTHONPATH="$PY_ENV" $PY -B src/make_assets.py
 
-# 4. Compile 13-page IEEEtran manuscript with Tectonic & sync root PDF
+# 2. Compile 13-page IEEEtran manuscript with Tectonic (zero overfull/underfull/font warnings) & sync root PDF
 cd manuscript && \
-DYLD_LIBRARY_PATH="$DYLD_HB" tectonic -Z search-path=/Users/kral/.agents/skills/aris-paper-write/templates --keep-logs main.tex && \
+DYLD_LIBRARY_PATH="$DYLD_HB" TEXINPUTS="/Users/kral/.agents/skills/aris-paper-write/templates:" \
+/opt/homebrew/bin/tectonic -Z search-path=/Users/kral/.agents/skills/aris-paper-write/templates --keep-logs main.tex && \
 cp main.pdf ../PH-CCM_Certified_Contraction_Control_IEEE.pdf && cd ..
 
-# 5. Automated numerical, certificate, PDF page-count, T1-font, & layout check
+# 3. Offline smoke test & mathematical unit checks across all 4 domains, quadrature defect, & KL decomposition
+PYTHONPATH="$PY_ENV" $PY -B tests/smoke_test.py
+
+# 4. Automated numerical, certificate, PDF page-count (13 pp.), T1-font, & zero-warning layout check
 DYLD_LIBRARY_PATH="$DYLD_HB" PYTHONPATH="$PY_ENV" $PY -B src/verify_paper.py
+
+# 5. Academic prose & numerical fidelity check
+$PY -B ~/.agents/skills/humanizer-academic/scripts/humanizer_check.py manuscript/main.tex --original manuscript/main.tex
 ```
 
 ---
@@ -120,9 +121,9 @@ DYLD_LIBRARY_PATH="$DYLD_HB" PYTHONPATH="$PY_ENV" $PY -B src/verify_paper.py
    - ***IEEE Transactions on Robotics (IEEE T-RO)***: Applicable if expanding the under-actuated aerial/continuum robotics hardware-in-the-loop section.
 
 ### Expected Reviewer Questions & Prepared Defenses
-- **Why are Theorem 1 $\delta$-ISS bounds ($20.4\text{--}1334.7$ at $3\times$ stress) conservative compared with observed errors ($0.43\text{--}12.34$)?** Theorem 1 uses a global worst-case residual envelope $\Delta_m$ and $\sqrt{\kappa_W}/\lambda_c$ amplification factor; when mismatch acts orthogonally to dominant geodesic directions, realized errors remain orders of magnitude tighter. Section VIII explicitly discusses localized bounds $\Delta_m(x)$ as future tightening.
-- **Why not compare against $\alpha,\beta$-CROWN / SMT verifiers (e.g., Fitzsimmons & Liu 2024)?** SMT and branch-and-bound verifiers scale poorly beyond $n \approx 4\text{--}10$, whereas PH-CCM certifies up to $n=128$ states statistically at $1-\delta=0.99$ while also providing local deterministic Weyl balls via $L_{\mathcal{F}}^{(2)}$.
-- **Why did `n=256` saturate at `100%` under fixed budget, and how was it resolved?** Under fixed `N_id=140` trajectories and `340` epochs, finite-sample drift exceeds `N=400,000`; in `run_pareto_supp.py` (Experiment C on A100), scaling to `N_id=320`, `680` steps, and `N=1,000,000` resolves `n=256` constructively to `0.0002%–0.0006%` empirical violations and **`12.89 ± 0.05%`** non-vacuous PAC-Bayes bounds across 3 seeds.
+- **Why are Theorem 1 $\delta$-ISS bounds ($20.4\text{--}1334.7$ at $3\times$ stress) conservative compared with observed errors ($0.43\text{--}12.34$)?** Theorem 1 upper-bounds the trajectory convolution integral (Eq. 17) with global peak residuals $\Delta_m$, reference defect $\Delta_{\mathrm{ref}}$, disturbance $\bar{w}$, and quadrature error $\bar{b}\Delta_{\mathrm{geo}}$ scaled by $\sqrt{\kappa_W}/\lambda_c$ (while Appendix D proves symmetric $Q=5$ Gauss–Legendre bubble quadrature vanishes at $O(\|x-x^*\|_2^2)$ with zero steady-state offset $u(x^*,x^*,u^*)=u^*$). When mismatch decays quickly or acts orthogonally to dominant geodesic tangents, realized errors remain orders of magnitude tighter; Section VIII discusses state-localized bounds $\Delta_m(x)$ and directional $M_\phi$-projections.
+- **Why not compare against $\alpha,\beta$-CROWN / SMT verifiers (e.g., Fitzsimmons & Liu 2024)?** SMT and branch-and-bound verifiers scale poorly beyond $n \approx 4\text{--}10$, whereas PH-CCM certifies up to $n=128$ states at fixed budget and $n=256$ under scaled identification at $1-\delta=0.99$ while also providing local deterministic Weyl balls via $L_{\mathcal{F}}^{(2)}$.
+- **Why did `n=256` saturate at `100%` under fixed budget, and how was it resolved?** Under fixed `N_id=140` trajectories and `340` epochs, finite-sample drift exceeds `N=400,000`; in `run_pareto_supp.py` (Experiment C on A100), scaling to `N_id=320`, `680` steps, and `N=1,000,000` resolves `n=256` constructively to `0.0002%–0.0006%` empirical violations and **`12.89 ± 0.05%`** non-vacuous PAC-Bayes bounds across 3 seeds. Exact KL decomposition (`decompose_block_pac_bayes_kl` in `src/certificates.py`) shows all $d_n=379{,}936$ neural weights incur zero width-proportional variance-ratio penalty while $d_s=24{,}864$ structural parameters ($16{,}384$ in $K_0 \in \mathbb{R}^{64\times 256}$) contribute a deterministic $58{,}266$-nat floor out of $\mathrm{KL}=101{,}293 \pm 304$.
 
 ### Portfolio Differentiation & Submission Ethics
 - **Strict Independence**: PH-CCM (`Paper 7`) targets continuous-time **nonlinear Port-Hamiltonian differential contraction control** across robotics, power grids, fluid PDEs, and gene circuits with deterministic Lipschitz + PAC-Bayes certificates. It shares **zero** figures, tables, datasets, or problem overlap with Paper 6 (`SB-CBF`, stochastic optimal transport Schrödinger bridges for single-cell developmental trajectories and 2D/6D corridors) or Papers 1–5 & 8.

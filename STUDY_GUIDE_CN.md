@@ -55,12 +55,12 @@ $$W_\phi(x) = \underline{w}I_n + C_0 C_0^\top + C_\phi(x)C_\phi(x)^\top,\qquad C
   $$u(t) = u^*(t) + \sum_{q=1}^5 w_q K_\psi(\gamma(s_q))\,\gamma_s(s_q).$$
 - **为什么必须关闭 `TF32`（`allow_tf32=False`）？** Ampere/Hopper GPU 默认开启的 10-bit `TF32` 矩阵乘截断误差约为 $9.8\times 10^{-4}$，恰好撞上我们有限差分步长 $\varepsilon = 10^{-3}$！开启 `TF32` 会把真实的局部收缩负裕度淹没在舍入噪声里，因此全套实验严格锁定 IEEE 754 23-bit FP32 尾数。
 
-### 模块 4：三张形式化“数学保单”（`src/certificates.py`，主稿 Appendices A–C）
-1. **Theorem 1（含参考缺陷的 $\delta$-ISS 抗扰包络）**：
-   $$\|x(t)-x^*(t)\|_2 \le \sqrt{\kappa_W}e^{-\lambda_c t}\|x(0)-x^*(0)\|_2 + \frac{\sqrt{\kappa_W}}{\lambda_c}(\Delta_m + \Delta_{\mathrm{ref}} + \bar{w}).$$
-   - 利用黎曼测地线长度 $d_{\mathcal{M}}(x,x^*)$ 的第一变分公式：模型失配 $\Delta_m$ 与外部扰动 $\bar{w}$ 从端点 $s=1$ 进入，若参考轨迹有不可行缺陷 $\Delta_{\mathrm{ref}}$ 则从端点 $s=0$ 进入（平衡点与可行轨迹上 $\Delta_{\mathrm{ref}}=0$），经 Grönwall 引理直接得出全局有界追踪管。
+### 模块 4：三张形式化“数学保单”（`src/certificates.py`，主稿 Appendices A–D）
+1. **Theorem 1（含参考缺陷与测地求积余项的 $\delta$-ISS 抗扰包络）**：
+   $$\|x(t)-x^*(t)\|_2 \le \sqrt{\kappa_W}e^{-\lambda_c t}\|x(0)-x^*(0)\|_2 + \frac{\sqrt{\kappa_W}}{\lambda_c}(\Delta_m + \Delta_{\mathrm{ref}} + \bar{w} + \bar{b}\Delta_{\mathrm{geo}}).$$
+   - 利用黎曼测地线长度 $d_{\mathcal{M}}(x,x^*)$ 的第一变分公式导出轨线卷积积分界（Eq. 17）：模型失配 $\Delta_m$、外部扰动 $\bar{w}$ 与求积动作误差 $\bar{b}\Delta_{\mathrm{geo}}$ 从端点 $s=1$ 进入，名义模型参考轨迹可行性缺陷 $\Delta_{\mathrm{ref}}$ 从端点 $s=0$ 进入（平衡点上因 $f_\theta(0)=0$ 有 $\Delta_{\mathrm{ref}}=0$）；且 Appendix D 严格证明对称 $Q=5$ Gauss–Legendre 气泡控制律满足 $\Delta_{u,\mathrm{geo}} = O(\|x-x^*\|_2^2)$ 与精确零稳态偏置 $u(x^*,x^*,u^*)=u^*$。
 2. **Theorem 2（二阶解析 Weyl Lipschitz 确定性球）**：
-   - 利用 $\mathrm{SiLU}$ 的一二阶导数上界（$\kappa_1=1.10, \kappa_2=0.50$）、$\tanh''$ 上界（$\frac{4}{3\sqrt{3}}$）和 Cauchy–Schwarz 不等式 $\|a \odot b\|_2 \le \|a\|_2\|b\|_2$，严密导出 CCM 算子 $\mathcal{F}(x)$ 的全局二阶链式法则 Lipschitz 常数 $L_{\mathcal{F}}^{(2)}$（Eq. 17）。
+   - 利用 $\mathrm{SiLU}$ 的一二阶导数上界（$\kappa_1=1.10, \kappa_2=0.50$）、$\tanh''$ 上界（$\frac{4}{3\sqrt{3}}$）和 Cauchy–Schwarz 不等式 $\|a \odot b\|_2 \le \|a\|_2\|b\|_2$，严密导出 CCM 算子 $\mathcal{F}(x)$ 的全局二阶链式法则 Lipschitz 常数 $L_{\mathcal{F}}^{(2)}$（Eq. 19）。
    - 由对称阵 Weyl 特征值扰动定理，只要在采样点 $x_i$ 处测得 $\lambda_{\max}(\mathcal{F}(x_i)) \le -\gamma_i < 0$，则整个欧氏球 $\mathcal{B}(x_i, \gamma_i / L_{\mathcal{F}}^{(2)})$ 内所有连续无穷多个状态点**确定性满足收缩**。
 3. **Theorem 3（宽度无关的分块对角 PAC-Bayes 泛化界）**：
    - 传统各向同性 PAC-Bayes 对结构阵和巨型网络一视同仁，导致 KL 散度被隐藏层宽度 $d_n$ 的对数行列式项撑爆。我们让神经网络权值块 $\theta_n$ 上的先验与后验**共享同一方差 $\sigma_{\mathrm{net}}^2$**，使 KL 中的迹与 $\ln\det$ 项在 $d_n$ 上**精确为零**，只保留低维结构阵 $\theta_s$ 的高斯方差比项。
@@ -109,4 +109,4 @@ $$W_\phi(x) = \underline{w}I_n + C_0 C_0^\top + C_\phi(x)C_\phi(x)^\top,\qquad C
 5. **五节点测地线积分引入的 `7.46–8.94 ms` 延迟比单次前向 MLP 慢，工程上怎么看？**
    > 它虽高于无流形几何结构的单次前向 MLP（`1.92–3.87 ms`），但仍比在线滚动优化的 `NMPC` 快 **`6.7x–10.4x`**，满足 `100 Hz` 级实时控制周期要求，且工程部署可通过上一拍气泡向量 $c_{t-1}$ 热启动进一步提速。
 6. **审稿人追问定预算 $n=256$ 为什么 PAC-Bayes 达到 `100%`？扩预算后真能认证吗？**
-   > 定预算（$N_{\mathrm{id}}=140$、$340$ 步）是为了与低维完全对齐的公平压力测试；当我们在 `Experiment C` 把 $N_{\mathrm{id}}$ 增至 `320`、训练 `680` 步并在 A100 上以 `N=1,000,000` 审计时，3 个种子全部将 $n=256$ 经验违约率降到 `0.0002%–0.0006%`，实际给出 **`12.89 ± 0.05%`** 的非空泛 PAC-Bayes 证书（并用实测指出 $n>256$ 若冲刺 `<5%` 需引入空间权重共享减少 $K_0 \in \mathbb{R}^{m\times n}$ 的 $O(mn)$ 结构 KL）。
+   > 定预算（$N_{\mathrm{id}}=140$、$340$ 步）是为了与低维完全对齐的公平压力测试；当我们在 `Experiment C` 把 $N_{\mathrm{id}}$ 增至 `320`、训练 `680` 步并在 A100 上以 `N=1,000,000` 审计时，3 个种子全部将 $n=256$ 经验违约率降到 `0.0002%–0.0006%`，实际给出 **`12.89 ± 0.05%`** 的非空泛 PAC-Bayes 证书。精确 KL 分解表明：$(n,m)=(256,64)$ 下全部 $d_n=379{,}936$ 个神经权值维度惩罚精确为零，而 $d_s=24{,}864$ 个结构参数（其中 $K_0 \in \mathbb{R}^{64\times 256}$ 占 $16{,}384$，即 `65.9%`）在 $\sigma_{Q,s}=0.0070$ 下贡献了 $58{,}266$ nats 的结构方差比底噪（总 $\mathrm{KL}=101{,}293 \pm 304$），因此未来在 $n>256$ 冲刺 `<5%` 只需对 $K_0$ 引入空间平移不变权值共享消除 $O(mn)$ 结构项。

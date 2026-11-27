@@ -105,15 +105,19 @@ def main() -> None:
 
     if log_path.exists():
         overfulls = re.findall(r"Overfull \\hbox \(([0-9.]+)pt too wide\)", log_txt)
-        bad_overfulls = [float(x) for x in overfulls if float(x) > 3.0]
-        assert not bad_overfulls, f"Overfull hbox > 3.0pt found: {bad_overfulls}"
-        bad_underfulls = re.findall(r"Underfull \\hbox \(badness 10000\) in paragraph at lines [0-9-]+", log_txt)
-        assert not bad_underfulls, f"Severe Underfull hbox (badness 10000) found: {bad_underfulls}"
+        bad_overfulls = [float(x) for x in overfulls if float(x) > 0.0]
+        assert not bad_overfulls, f"Overfull hbox found: {bad_overfulls}"
+        bad_underfull_hbox = re.findall(r"Underfull \\hbox \(badness [0-9]+\) in paragraph at lines [0-9-]+", log_txt)
+        assert not bad_underfull_hbox, f"Underfull hbox found: {bad_underfull_hbox}"
+        bad_underfull_vbox = re.findall(r"Underfull \\vbox \(badness [0-9]+\)", log_txt)
+        assert not bad_underfull_vbox, f"Underfull vbox page-stretching found: {bad_underfull_vbox}"
+        hyperref_warns = re.findall(r"Package hyperref Warning:.*", log_txt)
+        assert not hyperref_warns, f"Hyperref warnings found: {hyperref_warns}"
         assert "t1ptm.fd" in log_txt, "T1 Times Roman font (t1ptm.fd) was not loaded; check \\usepackage[T1]{fontenc}"
         assert "TU/pcr" not in log_txt, "TU/pcr fallback font warning detected; check inconsolata loading"
         assert "There were undefined citations" not in log_txt, "Undefined citations in main.log"
         assert "There were undefined references" not in log_txt, "Undefined references in main.log"
-        max_ov_msg = f"max_overfull={max([float(x) for x in overfulls], default=0.0):.2f}pt, 0 severe underfulls"
+        max_ov_msg = f"max_overfull={max([float(x) for x in overfulls], default=0.0):.2f}pt, 0 underfull hbox/vbox, 0 hyperref warnings"
     else:
         max_ov_msg = "main.log absent (fresh clone; compile manuscript/main.tex to verify typography)"
 

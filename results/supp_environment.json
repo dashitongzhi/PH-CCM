@@ -1,0 +1,17 @@
+{
+  "python": "3.13.16",
+  "torch": "2.14.1+cu130",
+  "cuda_available": true,
+  "tf32_enabled": false,
+  "device_name": "NVIDIA A100-SXM4-80GB",
+  "cpu_count": 12,
+  "n_val_states": 1000000,
+  "n_mc_draws": 1200,
+  "n_val_multiseed": 1000000,
+  "n_mc_multiseed": 1200,
+  "n_val_pareto": 400000,
+  "n_mc_pareto": 600,
+  "n_val_pde256": 1000000,
+  "n_mc_pde256": 800,
+  "wall_s": 6327.45
+}

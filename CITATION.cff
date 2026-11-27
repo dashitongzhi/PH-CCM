@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use this software or formal certification suite, please cite the paper below."
+title: "Formal Certification of Port-Hamiltonian Neural Contraction Controllers Across Physical and Biological Systems"
+type: software
+authors:
+  - given-names: "[TODO(PERSONAL_INFO): Given Name]"
+    family-names: "[TODO(PERSONAL_INFO): Family Name]"
+    orcid: "https://orcid.org/[TODO(PERSONAL_INFO): 0000-0000-0000-0000]"
+repository-code: "https://github.com/dashitongzhi/PH-CCM"
+license: MIT
+version: "1.0.0"
+date-released: "2026-11-27"
+keywords:
+  - Port-Hamiltonian systems
+  - control contraction metrics
+  - incremental input-to-state stability
+  - PAC-Bayes generalization
+  - spectral normalization
+  - certified neural control

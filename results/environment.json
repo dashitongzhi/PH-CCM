@@ -1,0 +1,11 @@
+{
+  "python": "3.13.16",
+  "torch": "2.14.1+cu130",
+  "cuda_available": true,
+  "mps_available": false,
+  "tf32_enabled": false,
+  "device_name": "NVIDIA A100-SXM4-80GB",
+  "cuda_version": "13.0",
+  "cpu_count": 12,
+  "total_wall_s": 3051.6
+}

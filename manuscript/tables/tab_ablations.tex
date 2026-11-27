@@ -1,0 +1,31 @@
+\begin{table*}[t]
+\centering
+\caption{Single-Factor Ablation of Port-Hamiltonian Structure, CCM Metric, and Spectral Normalization (10 Seeds, Mean $\pm$ SD; Bold = Domain Best)}
+\label{tab:ablations}
+\setlength{\tabcolsep}{5.2pt}
+\begin{tabular}{llccccc}
+\toprule
+Domain & Variant & Track RMSE $\downarrow$ & Terminal $\|e_T\|_2$ $\downarrow$ & Effort $\downarrow$ & Bound Viol.\ $\downarrow$ & Step Time (ms) \\
+\midrule
+Quadrotor & \textbf{PH-CCM (Full)} & 1.0259$\pm$0.7416 & 5.092$\pm$6.492 & 15.04 & 18.7\% & 8.94 \\
+ & PH-only (IDA-PBC) & 7.5199$\pm$0.7778 & 44.763$\pm$4.114 & 152.28 & 77.2\% & 6.66 \\
+ & CCM-only (No PH) & 5.6124$\pm$3.4120 & 34.165$\pm$19.811 & 56.23 & 63.6\% & 11.98 \\
+ & PH-CCM (No Lip-SN) & \textbf{0.6760$\pm$0.1338} & \textbf{1.848$\pm$0.852} & \textbf{11.29} & \textbf{8.9\%} & 10.80 \\
+\cmidrule(lr){1-7}
+IEEE 39-Bus & \textbf{PH-CCM (Full)} & 0.1748$\pm$0.0048 & 0.688$\pm$0.061 & 6.47 & \textbf{0.0\%} & 8.83 \\
+ & PH-only (IDA-PBC) & 0.1554$\pm$0.0038 & 0.431$\pm$0.050 & \textbf{1.59} & \textbf{0.0\%} & 6.06 \\
+ & CCM-only (No PH) & \textbf{0.1497$\pm$0.0031} & \textbf{0.404$\pm$0.035} & 2.28 & \textbf{0.0\%} & 17.08 \\
+ & PH-CCM (No Lip-SN) & 0.1765$\pm$0.0181 & 0.711$\pm$0.229 & 6.18 & 0.2\% & 14.87 \\
+\cmidrule(lr){1-7}
+2D PDE & \textbf{PH-CCM (Full)} & 0.2403$\pm$0.0052 & 0.444$\pm$0.022 & 7.55 & \textbf{0.0\%} & 7.46 \\
+ & PH-only (IDA-PBC) & 0.2531$\pm$0.0050 & 0.575$\pm$0.025 & \textbf{2.04} & \textbf{0.0\%} & 4.67 \\
+ & CCM-only (No PH) & \textbf{0.2329$\pm$0.0038} & \textbf{0.419$\pm$0.009} & 7.49 & \textbf{0.0\%} & 14.91 \\
+ & PH-CCM (No Lip-SN) & 0.2417$\pm$0.0052 & 0.460$\pm$0.018 & 7.51 & \textbf{0.0\%} & 14.39 \\
+\cmidrule(lr){1-7}
+Bio GRN & \textbf{PH-CCM (Full)} & 0.2001$\pm$0.0143 & 0.165$\pm$0.018 & 1.04 & \textbf{0.0\%} & 7.66 \\
+ & PH-only (IDA-PBC) & 0.2040$\pm$0.0146 & 0.186$\pm$0.025 & \textbf{0.61} & \textbf{0.0\%} & 5.90 \\
+ & CCM-only (No PH) & \textbf{0.1930$\pm$0.0146} & \textbf{0.156$\pm$0.008} & 0.84 & \textbf{0.0\%} & 12.13 \\
+ & PH-CCM (No Lip-SN) & 0.2024$\pm$0.0148 & 0.174$\pm$0.014 & 0.97 & \textbf{0.0\%} & 10.36 \\
+\bottomrule
+\end{tabular}
+\end{table*}

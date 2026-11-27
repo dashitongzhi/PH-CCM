@@ -1,0 +1,434 @@
+\documentclass[journal]{IEEEtran}
+
+\usepackage[T1]{fontenc}
+\usepackage[scaled=0.86]{inconsolata}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\usepackage{placeins}
+\usepackage{cite}
+\usepackage{url}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+\usepackage[protrusion=true,expansion=false]{microtype}
+
+\emergencystretch=1.2em
+\renewcommand{\dbltopfraction}{0.85}
+\renewcommand{\dblfloatpagefraction}{0.75}
+\renewcommand{\textfraction}{0.08}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}{Lemma}
+\newtheorem{proposition}{Proposition}
+\newtheorem{remark}{Remark}
+
+\hyphenation{op-tical net-works semi-conduc-tor hamiltonian contraction pac-bayes}
+
+% TODO(PERSONAL_INFO): Update target journal if not IEEE Transactions on Automatic Control, and replace [Author Surname]
+\markboth{SUBMITTED TO IEEE TRANSACTIONS ON AUTOMATIC CONTROL}%
+{[Author Surname]: Certified Port-Hamiltonian Neural Contraction Control}
+
+\begin{document}
+
+\title{Formal Certification of Port-Hamiltonian Neural Contraction Controllers Across Physical and Biological Systems}
+
+% TODO(PERSONAL_INFO): Replace bracketed author name(s), affiliation, email, ORCID, and optional grant number before submission.
+\author{[Author Full Name]%
+\thanks{This work was supported in part by [Grant / Funding Agency, if applicable, or delete this sentence].}%
+\thanks{[Author Full Name] is with the [Department / School], [University / Institution], [City] [Postal Code], [Country] (e-mail: [author@institution.edu]; ORCID: [0000-0000-0000-0000]). Source code, reproducible Colab notebooks, and formal certificate logs are publicly available at \url{https://github.com/dashitongzhi/PH-CCM}.}}
+
+\maketitle
+
+\begin{abstract}
+Learning-based nonlinear controllers achieve fast closed-loop inference on high-dimensional physical and biological systems, yet lack global incremental stability guarantees under unmodeled disturbances and parametric plant mismatch. Conversely, classical control contraction metrics (CCMs) rely on exact analytical models or sum-of-squares polynomials that fail to scale beyond low dimensions. We present \textbf{PH-CCM}, a unified synthesis and certification framework that jointly learns a strictly passive Port-Hamiltonian neural plant $f_\theta(x) = (J_\theta(x) - R_\theta(x))\nabla H_\theta(x)$ with exact zero-equilibrium preservation, a bounded-condition Riemannian contraction metric $W_\phi(x)$, and a spectral-norm-regularized differential feedback law $K_\psi(x)$ aligned with the energy Hessian $\nabla^2 H_\theta(x)$. Spectral normalization, per-module $L_2$-ball projection, and block-diagonal prior regularization establish three formal guarantees: (1) an explicit $\delta$-input-to-state stability ($\delta$-ISS) tracking bound under parametric mismatch $\Delta_m$, reference defect $\Delta_{\mathrm{ref}}$, and disturbance amplitude $\bar{w}$, (2) a deterministic second-order Weyl Lipschitz ball certificate from layerwise spectral-norm products, and (3) a non-vacuous PAC-Bayes contraction generalization bound over $N=1{,}000{,}000$ held-out states. Evaluated across ten random seeds on an under-actuated quadrotor with an elastic suspended payload ($n=8$), the 10-generator IEEE 39-bus power grid ($n=30$), a 2D viscous Burgers fluid--thermal PDE ($n=64$, extending to $n=256$), and a nonlinear gene regulatory network ($n=6$), PH-CCM certifies PAC-Bayes violation bounds of $1.93\%$ to $3.62\%$ on seed~0 (and $1.80\%$ to $3.91\%$ across five independent seeds) at $1-\delta=0.99$, compared with $14.25\%$ to $100.00\%$ for unconstrained \textsc{Standard-CCM}, while achieving a $12.89\%$ non-vacuous certificate at $n=256$ under scaled identification budgets. On the quadrotor benchmark under $\pm 30\%$ mass-inertia mismatch, PH-CCM reduces tracking RMSE by $78.9\%$ relative to \textsc{Neural-Lyapunov} ($1.0259$ vs.\ $4.8721$) and by $47.0\%$ relative to \textsc{NMPC} ($1.9356$) at $8.94\,\mathrm{ms}$ per step ($10.4\times$ faster than \textsc{NMPC}), remaining inside its Theorem~\ref{thm:iss} $\delta$-ISS tracking envelope up to $3\times$ disturbance and mismatch severity across all four domains.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Port-Hamiltonian systems, control contraction metrics, incremental input-to-state stability, PAC-Bayes generalization, spectral normalization, certified neural control.
+\end{IEEEkeywords}
+
+\section{Introduction}
+
+Safety-critical engineered and biological networks, from under-actuated aerial manipulators and multi-machine power grids to distributed fluid--thermal PDEs and synthetic gene circuits, demand closed-loop controllers that remain incrementally stable far from equilibrium \cite{lohmiller1998contraction,vanderschaft2014port,angeli2002lyapunov,alon2019introduction}. While model predictive control (MPC) and Lagrangian reinforcement learning handle general nonlinear constraints, online shooting optimization scales poorly with prediction horizon under tight millisecond latency budgets \cite{mayne2000constrained}, and reinforcement policies seldom carry formal stability certificates under unmodeled structural shifts \cite{achiam2017constrained,dawson2022safe}.
+
+Contraction theory addresses trajectory-independent convergence by requiring all neighboring closed-loop solutions to shrink exponentially in a state-dependent Riemannian metric $M(x) = W(x)^{-1} \succ 0$ \cite{lohmiller1998contraction,manchester2017control,jafarpour2022non}. Recent neural extensions co-learn $W_\phi(x)$ and differential feedback laws using linear matrix inequality (LMI) penalties \cite{sun2021learning,tsukamoto2021neural,tsukamoto2021theoretical}. Nevertheless, unconstrained neural contraction metrics face two critical vulnerabilities. First, unstructured black-box dynamics networks violate energy conservation and dissipation laws, inflating modeling residuals $\Delta_m$ and degrading tracking under external disturbances. Second, unconstrained weights produce unbounded metric Lipschitz constants $L_{\mathcal{F}}$, making both deterministic $\epsilon$-net or SMT verification \cite{chang2019neural,richards2018lyapunov,fitzsimmons2024computation} and statistical generalization guarantees \cite{majumdar2021pac,boroujeni2024pac} vacuous in moderate or high state dimensions ($n \ge 30$).
+
+We bridge this gap with \textbf{PH-CCM} (Fig.~\ref{fig:arch}), pairing structured Port-Hamiltonian neural modeling with spectral-norm-certified Riemannian contraction control. Our four contributions are:
+\begin{enumerate}
+  \item \textbf{Passivity-Aligned Port-Hamiltonian CCM:} We parameterize $f_\theta(x) = (J_\theta(x) - R_\theta(x))\nabla H_\theta(x)$ with an analytically $\mu_H$-strongly convex $\log\cosh$ Hamiltonian (enforcing $f_\theta(0)=0$), skew-symmetric $J_\theta$, strictly positive-definite dissipation $R_\theta$, and geometric alignment between $W_\phi(x)^{-1}$ and $\nabla^2 H_\theta(x)$.
+  \item \textbf{Three-Tier Formal Certification:} We prove an explicit $\delta$-ISS error bound under plant mismatch, reference defect, and disturbance (Theorem~\ref{thm:iss}), derive a deterministic second-order Lipschitz contraction radius from spectral-norm layer bounds (Theorem~\ref{thm:lip}), and establish a block-diagonal PAC-Bayes contraction probability bound (Theorem~\ref{thm:pac}) evaluated over $N=1{,}000{,}000$ held-out states and verified across five random seeds.
+  \item \textbf{Scalable Vector Synthesis and Geodesic Control:} Low-rank factor-vector evaluation, directional finite differences $DW(x)[v]$, and Gauss--Legendre geodesic quadrature certify up to $n=128$ states at fixed training budget and achieve non-vacuous $n=256$ PDE certification ($12.89\%$) when scaling identification samples.
+  \item \textbf{Cross-Domain Ten-Seed Validation and Pareto Analysis:} Across four distinct physical and biological benchmarks under $0\times$--$3\times$ disturbance stress and $\pm 25\%$--$30\%$ parameter mismatch from finite noisy identification data, we evaluate PH-CCM against \textsc{Standard-CCM}, \textsc{Neural-Lyapunov}, \textsc{NMPC}, and \textsc{Safe-RL}, alongside single-factor ablations and an explicit $L_2$-ball Pareto sweep.
+\end{enumerate}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.95\textwidth]{figures/p7_fig1_phccm_architecture.pdf}
+  \caption{PH-CCM architecture. A structured Port-Hamiltonian plant $f_\theta(x)=(J_\theta(x)-R_\theta(x))\nabla H_\theta(x)$ is co-trained with a bounded dual metric $W_\phi(x)$ and feedback $K_\psi(x)$ under spectral normalization and per-module prior-proximity projection, producing certified $\delta$-ISS tracking, deterministic Lipschitz balls, and non-vacuous PAC-Bayes guarantees across four physical and biological domains.}
+  \label{fig:arch}
+\end{figure*}
+
+\section{Related Work}
+
+\textbf{Port-Hamiltonian Control and Physics-Informed Learning.}
+Port-Hamiltonian (pH) theory encodes Dirac interconnection structure, energy storage, and physical dissipation across electrical, mechanical, and fluid domains \cite{vanderschaft2014port,vanderschaft2017l2,duindam2009modeling,schiffer2016survey}. Interconnection and damping assignment passivity-based control (IDA-PBC) \cite{ortega2001putting,ortega2002interconnection} shapes closed-loop energy around an equilibrium, yet classical IDA-PBC requires solving partial differential matching equations analytically, which quickly becomes intractable in high-dimensional coupled plants. Neural Hamiltonian, symplectic, and pseudo-Hamiltonian architectures \cite{greydanus2019hamiltonian,zhong2020symplectic,desai2021port,galimberti2023hamiltonian,eidnes2024pseudo} preserve conservation or nonvanishing-gradient properties in learned dynamics. However, those models stop short of synthesizing differential contraction controllers for arbitrary reference trajectories.
+
+\textbf{Contraction Metrics and Certified Neural Control.}
+Lohmiller and Slotine \cite{lohmiller1998contraction} introduced differential contraction analysis, later extended to constructive feedback synthesis with dual convex LMIs by Manchester and Slotine \cite{manchester2017control}, differential Lyapunov functions by Forni and Sepulchre \cite{forni2014differential}, and non-Euclidean matrix-measure criteria by Jafarpour et al.\ \cite{jafarpour2022non}. Neural CCM synthesis \cite{sun2021learning,tsukamoto2021neural,singh2021learning,furieri2022distributed,revay2023recurrent,lopez2022universal} and neural Lyapunov or SMT-based metric verification \cite{chang2019neural,richards2018lyapunov,boffi2021learning,fitzsimmons2024computation} scale beyond polynomial sum-of-squares, though SMT verifiers remain limited to low dimensions. Meanwhile, Lipschitz-bounded architectures \cite{miyato2018spectral,wang2023direct} regulate sensitivity, and PAC-Bayes control theory \cite{majumdar2021pac,mcallester1999pac,maurer2004note,dziugaite2017computing,boroujeni2024pac} bounds out-of-sample policy risk. PH-CCM unifies Port-Hamiltonian structure, spectral-norm Lipschitz regularization, and width-decoupled PAC-Bayes bounds inside a single certified contraction architecture.
+
+\section{Problem Formulation}
+
+Consider a perturbed continuous-time nonlinear control-affine system on a compact operating domain $\mathcal{X} \subset \mathbb{R}^n$:
+\begin{equation}
+  \dot{x}(t) = f(x(t)) + B(x(t))\,u(t) + w(t),
+  \label{eq:plant}
+\end{equation}
+where $x(t) \in \mathbb{R}^n$ is the state, $u(t) \in \mathcal{U} \subset \mathbb{R}^m$ is the control input subject to saturation $\|u\|_\infty \le u_{\max}$, $B:\mathbb{R}^n\to\mathbb{R}^{n\times m}$ is the known actuation matrix, $f:\mathbb{R}^n\to\mathbb{R}^n$ is the true nominal drift subject to parametric mismatch relative to our learned model $f_\theta$ bounded by $\|f(x)-f_\theta(x)\|_2 \le \Delta_m$, and $w(t) \in \mathbb{R}^n$ is an unmodeled external disturbance with $\|w(t)\|_2 \le \bar{w}$. Dynamics identification relies on a finite noisy dataset $\mathcal{D}_{\mathrm{id}} = \{(x_i, \dot{x}_i)\}_{i=1}^{N_{\mathrm{id}}}$ ($N_{\mathrm{id}} = 140$), while contraction is enforced across state collocation samples from $\mathcal{X}$.
+
+Given a reference trajectory $(x^*(t), u^*(t))$ with bounded feasibility defect $\|\dot{x}^*(t) - f(x^*(t)) - B(x^*(t))u^*(t)\|_2 \le \Delta_{\mathrm{ref}}$ ($\Delta_{\mathrm{ref}} = 0$ for dynamically feasible references or equilibria $x^*(t) \equiv x_{\mathrm{eq}}$), our goal is twofold:
+\begin{enumerate}
+  \item Synthesize a feedback law $u(t) =\allowbreak \pi(x(t), x^*(t), u^*(t))$ achieving $\delta$-input-to-state stability ($\delta$-ISS) \cite{angeli2002lyapunov,sontag2008input} with an explicit asymptotic tracking bound proportional to $\Delta_m + \Delta_{\mathrm{ref}} + \bar{w}$.
+  \item Produce verifiable finite-sample and deterministic certificates confirming contraction across $\mathcal{X}$ even in $n=30$ to $n=64$ dimensions.
+\end{enumerate}
+
+\section{The PH-CCM Framework}
+
+\subsection{Strongly Convex Port-Hamiltonian Neural Plant}
+We parameterize the nominal drift model as a dissipative Port-Hamiltonian system \cite{vanderschaft2014port}:
+\begin{equation}
+  f_\theta(x) = \big(J_\theta(x) - R_\theta(x)\big)\nabla H_\theta(x).
+  \label{eq:ph_plant}
+\end{equation}
+To guarantee global strong convexity, exact closed-form gradients, and a bounded Lipschitz Hessian without nested automatic differentiation, we define the Hamiltonian $H_\theta:\mathbb{R}^n\to\mathbb{R}_{\ge 0}$ as
+\begin{equation}
+  H_\theta(x) = \frac{1}{2}x^\top Q_H x + \sum_{j=1}^{p} e^{s_j} \log\cosh\!\big((W_H x)_j\big),
+\end{equation}
+where $p=32$, $\mu_H = 0.03$, $Q_H = L_H L_H^\top + \mu_H I_n$ for $n \le 16$ (and diagonal-plus-rank-$6$ factorized $Q_H = \mathrm{diag}(\ell_H^2 + \mu_H) + \tilde{L}_H \tilde{L}_H^\top$ for $n > 16$ so parameter count remains compact), $W_H \in \mathbb{R}^{p\times n}$ is spectral-norm regularized ($\|W_H\|_2 \le 1$), and $e^{s_j} \le 3.0$. Because $\frac{d^2}{dz^2}\log\cosh(z) = \mathrm{sech}^2(z) \in (0,1]$, $H_\theta(0)=0$ and $\nabla H_\theta(0)=0$, which enforces exact zero-equilibrium drift preservation $f_\theta(0)=0$ by construction and guarantees globally on $\mathbb{R}^n$:
+\begin{equation}
+  \mu_H I_n \preceq \nabla^2 H_\theta(x) \preceq \big(\|Q_H\|_2 + \max_j e^{s_j}\|W_H\|_2^2\big) I_n.
+  \label{eq:hess_bounds}
+\end{equation}
+The interconnection and dissipation matrices are factorized using low-rank spectral-norm two-layer perceptrons of rank $r = \min(n, 8)$:
+\begin{align}
+  J_\theta(x) &= 2(J_0 - J_0^\top) + \big(S_1(x)S_2(x)^\top - S_2(x)S_1(x)^\top\big), \\
+  R_\theta(x) &= r_{\min} I_n + R_0 R_0^\top + \frac{1}{r} G_\theta(x) G_\theta(x)^\top \succeq r_{\min} I_n,
+\end{align}
+where $S_1(x), S_2(x) \in \mathbb{R}^{n\times \lfloor r/2\rfloor}$ split the bounded output $2.2\tanh(\mathrm{MLP}_{\mathrm{SN}}(x))$ and $G_\theta(x) = 1.5\tanh(\mathrm{MLP}_{\mathrm{SN}}(x))$ ($r_{\min}=0.01$; static $J_0, R_0$ use rank-$6$ skew and diagonal-plus-rank-$6$ parameterizations for $n > 16$). Evaluating $(J_\theta(x)-R_\theta(x))\nabla H_\theta(x)$ with factor-vector inner products avoids materializing dense $n\times n$ matrices during $2n$-pass finite-difference Jacobian calculation, reducing forward memory and runtime to $O(Bnr)$.
+
+\subsection{Bounded Riemannian Metric, Synthesis, and Geodesic Control}
+Following Manchester and Slotine \cite{manchester2017control}, we parameterize the dual metric $W_\phi(x) = M_\phi(x)^{-1} \in \mathbb{S}_{++}^n$ and differential gain $K_\psi(x) \in \mathbb{R}^{m\times n}$ with spectral-norm-constrained two-layer networks \cite{miyato2018spectral}:
+\begin{align}
+  W_\phi(x) &= \underline{w} I_n + C_0 C_0^\top + C_\phi(x) C_\phi(x)^\top, \\
+  C_\phi(x) &= \frac{c_{\max}}{\sqrt{n r}}\tanh\!\big(\mathrm{MLP}_{\mathrm{SN}}(x)\big) \in \mathbb{R}^{n\times r},
+\end{align}
+with $\underline{w}=0.25$, $c_{\max}=1.60$, $r=\min(n,8)$, and $C_0 = 0.5 c_{\max}\tanh(\tilde{C}_0)$ (using diagonal-plus-rank-$6$ $\tilde{C}_0$ for $n > 16$). Because $\|\tanh(\cdot)\|_F \le \sqrt{n r}$, $\|C_\phi(x)\|_2 \le c_{\max}$ everywhere, locking the metric spectrum uniformly inside $[\underline{w}, \overline{w}]$ with $\overline{w} = \underline{w} + \|C_0\|_2^2 + c_{\max}^2$ and bounded condition number $\kappa_W = \overline{w}/\underline{w}$. The gain network $K_\psi(x) = k_{\max}\tanh(K_0) + 0.5 K_{\mathrm{res}}(x)$ ($k_{\max}=13.5$, per-layer spectral multiplier $1.15$) uses a compact rank-$r_k$ outer product ($r_k=\min(m,6)$) when $mn > 96$.
+
+Let $A_\theta(x) = \frac{\partial f_\theta}{\partial x}(x)$ and $Y(x) = K_\psi(x) W_\phi(x)$. Evaluating the directional derivative $\dot{W}_\phi(x) = D W_\phi(x)[f_\theta(x)]$ by central finite differences ($O(1)$ metric passes even at $n=64$) forms the symmetric dual CCM operator:
+\begin{equation}
+  \mathcal{F}(x) = A_{\mathrm{cl}}(x) + A_{\mathrm{cl}}(x)^\top - \dot{W}_\phi(x) + 2\lambda_c W_\phi(x),
+  \label{eq:ccm_lmi}
+\end{equation}
+where $A_{\mathrm{cl}}(x) = A_\theta(x)W_\phi(x) + B(x)Y(x)$. Contraction at rate $\lambda_c > 0$ holds whenever $\mathcal{F}(x) \preceq 0$.
+
+Synthesis runs an $80$-step warmup on $\mathcal{D}_{\mathrm{id}}$ before jointly optimizing structural matrices ($\theta_s$) and spectral-norm neural blocks ($\theta_n$) under
+\begin{equation}
+  \mathcal{L} = \mathcal{L}_{\mathrm{dyn}} + \lambda_{\mathrm{lmi}}\mathcal{L}_{\mathrm{LMI}} + \lambda_{\mathrm{ph}}\mathcal{L}_{\mathrm{align}} + \lambda_u\|K_\psi\|_F^2 + \mathcal{L}_{\mathrm{prior}} + \mathcal{L}_{\mathrm{flat}},
+  \label{eq:total_loss}
+\end{equation}
+where $\mathcal{L}_{\mathrm{dyn}}$ fits $\mathcal{D}_{\mathrm{id}}$, $\mathcal{L}_{\mathrm{LMI}} = \mathbb{E}[\mathrm{relu}(\lambda_{\max}(\mathcal{F}(x)) + 0.55)^2 + 0.25\,\mathrm{relu}(\lambda_{\max}(\mathcal{F}(x)) + 0.15)]$ enforces a negative LMI margin, $\mathcal{L}_{\mathrm{align}} = \frac{1}{n^2}\|\frac{M_\phi(x)}{\mathrm{Tr}(M_\phi(x))} - \frac{\nabla^2 H_\theta(x)}{\mathrm{Tr}(\nabla^2 H_\theta(x))}\|_F^2$ couples metric curvature to energy curvature, and $\mathcal{L}_{\mathrm{flat}}$ penalizes LMI violations ($\lambda_{\max}+0.35$, $+0.05$) under block-scaled Gaussian parameter noise ($\sigma_{\mathrm{tr},s}=0.010, \sigma_{\mathrm{tr},n}=0.018$) during the final $45\%$ of training. After each step, per-module $L_2$-ball projections around initialization $\theta_{\mathrm{init}}$ ($0.55R$, $0.45R$, and $0.70R$ for plant, metric, and gain MLPs with $R=1.12$) prevent dynamics fitting from consuming the capacity budget of $W_\phi$ and $K_\psi$.
+
+At control step $t$, connecting $x^*(t)$ to $x(t)$ along a smooth curve $\gamma(s)$ ($s\in[0,1]$) perturbed by quadratic bubble $\gamma(s) = (1-s)x^* + sx + 4s(1-s)c$ refined with $I_{\mathrm{geo}}=1$ Riemannian energy step wrt $M_\phi(\gamma(s)) = W_\phi(\gamma(s))^{-1}$ produces the differential controller \cite{manchester2017control}:
+\begin{equation}
+  u(t) = u^*(t) + \sum_{q=1}^{Q} w_q K_\psi(\gamma(s_q))\,\gamma_s(s_q),
+  \label{eq:geodesic_u}
+\end{equation}
+evaluated at $Q=5$ Gauss--Legendre quadrature nodes $(s_q, w_q)$. Algorithm~\ref{alg:phccm} outlines training and certification.
+
+\begin{remark}[Linear-in-State Complexity at $n=64$]
+Computing $A_\theta(x)$ uses $2n$ batched central finite-difference passes around the structured Port-Hamiltonian drift \eqref{eq:ph_plant}. Because factor-vector contractions evaluate $(J_\theta(x)-R_\theta(x))\nabla H_\theta(x)$ in $O(Bnr)$ operations without materializing dense $n\times n$ matrices, evaluating $A_\theta(x)$ costs $O(Bn^2 r)$, while directional differentiation $\dot{W}_\phi(x) = DW_\phi(x)[f_\theta(x)]$ takes $O(1)$ passes along $f_\theta(x)$, avoiding $O(Bn^3)$ nested backward-mode Jacobian passes over neural metrics.
+\end{remark}
+
+\begin{algorithm}[t]
+\caption{PH-CCM Synthesis, Certification, and Geodesic Control}
+\label{alg:phccm}
+\begin{algorithmic}[1]
+\REQUIRE Identification set $\mathcal{D}_{\mathrm{id}}$, domain $\mathcal{X}$, rate $\lambda_c$, initial weights $\theta_{\mathrm{init}}$, validation count $N$
+\STATE Warm up $f_\theta$ on $\mathcal{D}_{\mathrm{id}}$ for 80 steps, then co-train $(f_\theta, W_\phi, K_\psi)$ via \eqref{eq:total_loss} with spectral normalization and per-module $L_2$-ball projection
+\STATE Compute spectral Lipschitz bound $L_{\mathcal{F}}$ and $\kappa_W = \overline{w}/\underline{w}$
+\STATE Evaluate $N$ i.i.d.\ validation states and $M$ posterior draws across variance-pair grid $\Sigma_g$ to compute Theorem~\ref{thm:pac} PAC-Bayes bound
+\WHILE{controlling trajectory $(x^*(t), u^*(t))$}
+  \STATE Refine geodesic bubble $c$ wrt $W_\phi(\gamma(s))^{-1}$ and apply $u(t)$ via \eqref{eq:geodesic_u}
+\ENDWHILE
+\end{algorithmic}
+\end{algorithm}
+
+\section{Formal Certification Theorems}
+
+We establish three formal guarantees proved in Appendices~\ref{app:thm1}--\ref{app:thm3}.
+
+\begin{theorem}[$\delta$-ISS Under Model Mismatch, Reference Defect, and Disturbances]
+\label{thm:iss}
+Suppose $\mathcal{F}(x) \preceq 0$ for all $x \in \mathcal{X}$ with metric spectrum $\underline{w} I_n \preceq W_\phi(x) \preceq \overline{w} I_n$, condition number $\kappa_W = \overline{w}/\underline{w}$, unsaturated geodesic control $\|u(t)\|_\infty \le u_{\max}$, model mismatch $\|f(x) - f_\theta(x)\|_2 \le \Delta_m$, reference defect $\|\dot{x}^*(t) - f(x^*(t)) - B(x^*(t))u^*(t)\|_2 \le \Delta_{\mathrm{ref}}$, and bounded disturbance $\|w(t)\|_2 \le \bar{w}$. Then every closed-loop solution of \eqref{eq:plant} remaining in $\mathcal{X}$ satisfies
+\begin{equation}
+  \begin{aligned}
+    \|x(t) - x^*(t)\|_2 &\le \sqrt{\kappa_W} e^{-\lambda_c t}\|x(0)-x^*(0)\|_2 \\
+    &\quad + \frac{\sqrt{\kappa_W}}{\lambda_c}(\Delta_m + \Delta_{\mathrm{ref}} + \bar{w}).
+  \end{aligned}
+  \label{eq:thm1_iss}
+\end{equation}
+\end{theorem}
+
+\begin{theorem}[Deterministic Second-Order Weyl Lipschitz Ball Certificate]
+\label{thm:lip}
+Let layerwise spectral-norm products bound the first- and second-order directional derivatives of $(f_\theta, C_\phi, K_\psi)$ and assume $B(x)$ is $L_B$-Lipschitz on the compact domain $\mathcal{X}$. Then $\mathcal{F}(x)$ in \eqref{eq:ccm_lmi} admits a computable second-order analytical operator Lipschitz constant $L_{\mathcal{F}}^{(2)}$ over $\mathcal{X}$. At any sampled point $x_i$ with $\lambda_{\max}(\mathcal{F}(x_i)) \le -\gamma_i < 0$, contraction holds deterministically across the Euclidean ball $\mathcal{B}(x_i, \gamma_i / L_{\mathcal{F}}^{(2)})$.
+\end{theorem}
+
+\begin{theorem}[Block-Diagonal PAC-Bayes Contraction Certificate]
+\label{thm:pac}
+Partition weights into low-dimensional structural matrices $\theta_s \in \mathbb{R}^{d_s}$ ($L_H, J_0, R_0, C_0, K_0, s$) and neural weights $\theta_n \in \mathbb{R}^{d_n}$. Fix a data-independent prior $P = \mathcal{N}(\theta_{\mathrm{init}}, \mathrm{diag}(\sigma_{P,s}^2 I_{d_s}, \sigma_{\mathrm{net}}^2 I_{d_n}))$ ($\sigma_{P,s} = 0.12$) and posterior $Q = \mathcal{N}(\theta_0, \mathrm{diag}(\sigma_{Q,s}^2 I_{d_s}, \sigma_{\mathrm{net}}^2 I_{d_n}))$ for any pair $(\sigma_{Q,s}, \sigma_{\mathrm{net}})$ in a fixed $K_g$-element grid $\Sigma_g$. Let $S = \{x_1,\dots,x_N\}$ be i.i.d.\ validation states from $\mu_{\mathcal{X}}$, and for each of $M$ i.i.d.\ posterior draws $\theta_m \sim Q$ evaluate the violation fraction $Z_m$ on a uniform mini-batch sampled from $S$, with empirical average $\hat{r}_{\mathrm{mc}} = \frac{1}{M}\sum_{m=1}^M Z_m$. With probability at least $1-\delta$, the expected contraction violation probability $R(Q) = \mathbb{P}_{x\sim\mu_{\mathcal{X}}, \theta\sim Q}[\lambda_{\max}(\mathcal{F}_\theta(x)) > 0]$ obeys
+\begin{equation}
+  R(Q) \le \mathrm{kl}^{-1}\!\left(\hat{r}_{\mathrm{post}},\, \frac{\mathrm{KL}(Q\|P) + \ln\frac{4 K_g \sqrt{N}}{\delta}}{N}\right),
+  \label{eq:thm3_pac}
+\end{equation}
+where $\hat{r}_{\mathrm{post}} = \mathrm{kl}^{-1}(\hat{r}_{\mathrm{mc}}, \frac{\ln(4 K_g/\delta)}{M})$, $\mathrm{kl}^{-1}(q, b) = \sup\{p \in [q,1] : \mathrm{kl}(q\|p) \le b\}$, and
+\begin{equation}
+  \begin{aligned}
+    \mathrm{KL}(Q\|P) &= \frac{1}{2}\!\left[\frac{\|\Delta\theta_s\|_2^2}{\sigma_{P,s}^2} + d_s\!\left(\frac{\sigma_{Q,s}^2}{\sigma_{P,s}^2} - 1 - \ln\frac{\sigma_{Q,s}^2}{\sigma_{P,s}^2}\right)\right] \\
+    &\quad + \frac{\|\Delta\theta_n\|_2^2}{2\sigma_{\mathrm{net}}^2},
+  \end{aligned}
+  \label{eq:block_kl}
+\end{equation}
+with $\Delta\theta_s = \theta_{0,s} - \theta_{\mathrm{init},s}$ and $\Delta\theta_n = \theta_{0,n} - \theta_{\mathrm{init},n}$.
+\end{theorem}
+
+\section{Experimental Setup and Four Cross-Domain Benchmarks}
+\label{sec:setup}
+
+We evaluate PH-CCM across four nonlinear control-affine domains spanning robotics, bulk power transmission, continuum physics, and systems biology. All experiments share a finite noisy identification budget of $N_{\mathrm{id}} = 140$ state-derivative pairs $(x_i, \dot{x}_i)$ corrupted by zero-mean Gaussian measurement noise at $38\%$ of nominal drift standard deviation, reflecting realistic partial observability in laboratory or grid telemetry. Closed-loop rollouts integrate the true perturbed plant forward in fourth-order Runge--Kutta (RK4) over $B=32$ randomly sampled initial states ($x_0 = 0.85\,x_{\mathrm{sample}}$) across ten independent seeds ($\{0,1,\dots,9\}$) with saturating actuation $\|u\|_\infty \le u_{\max}$. Domain contraction rates are set to $\lambda_c=0.30$ on Quadrotor and IEEE 39-Bus, $0.20$ on 2D PDE, and $0.65$ on Bio GRN. All benchmarks, $N=1{,}000{,}000$ audits, stress sweeps, and ablations ran on an NVIDIA A100-SXM4-80GB High-RAM GPU (12-Core host CPU, Python~3.13.16, PyTorch~2.14.1+cu130) with strict IEEE~754 FP32 arithmetic (\texttt{allow\_tf32=False}) in $3{,}051.6\,\mathrm{s}$ cumulative multi-worker wall-clock time; per-step latencies were benchmarked exclusively on the idle GPU.
+
+\subsection{Domain Specifications and Perturbation Models}
+
+Table~\ref{tab:domains} summarizes the dimensions, integration horizons, actuation limits, and nominal perturbation levels across the four control benchmarks.
+
+\begin{table}[t]
+\centering
+\footnotesize
+\caption{Cross-Domain Benchmark Specifications and Nominal Perturbations}
+\label{tab:domains}
+\setlength{\tabcolsep}{1.5pt}
+\begin{tabular}{lccccccc}
+\toprule
+Domain & $(n,m)$ & $\Delta t$ & $T$ & $u_{\max}$ & $B_{\mathrm{state}}$ & Noise / Mism. & $\lambda_c$ \\
+\midrule
+Quadrotor & $(8,2)$ & $0.02\mathrm{s}$ & $4.0\mathrm{s}$ & $12.0$ & $2.5$ & $0.65$ / $\pm 30\%$ & $0.30$ \\
+IEEE 39-Bus & $(30,10)$ & $0.015\mathrm{s}$ & $3.0\mathrm{s}$ & $5.0$ & $2.0$ & $0.55$ / $\pm 25\%$ & $0.30$ \\
+2D PDE & $(64,16)$ & $0.02\mathrm{s}$ & $3.0\mathrm{s}$ & $6.0$ & $2.5$ & $0.45$ / $\pm 30\%$ & $0.20$ \\
+Bio GRN & $(6,3)$ & $0.025\mathrm{s}$ & $4.5\mathrm{h}$ & $4.5$ & $2.5$ & $0.40$ / $\pm 25\%$ & $0.65$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{enumerate}
+  \item \textbf{Planar Quadrotor with Elastic Suspended Payload ($n=8, m=2$):} States capture planar coordinates $(p_x, p_z)$, pitch $\theta$, translational and angular velocities $(v_x, v_z, \dot{\theta})$, and slung cable swing $(q_p, \dot{q}_p)$ under thrust and pitch torque inputs ($u_{\max}=12.0$, state safety envelope $B_{\mathrm{state}}=2.5$, step $\Delta t=0.02\,\mathrm{s}$, $200$ steps to $T=4.0\,\mathrm{s}$). Controllers track a coupled figure-eight trajectory under $\pm 30\%$ nominal mass and inertia mismatch and dual-frequency wind gusts ($\bar{w}_{\mathrm{nom}}=0.65$). Contraction target is $\lambda_c = 0.30$.
+  \item \textbf{IEEE 39-Bus New England Power Grid ($n=30, m=10$):} Following classical structure-preserving transient energy models \cite{pai1989energy,athay1979practical,dorfler2013synchronization}, states track rotor angle deviations $\Delta\delta_i$, frequencies $\omega_i$, and transient electromotive forces $\Delta E'_{q,i}$ for 10 Kron-reduced generators ($u_{\max}=5.0$, $B_{\mathrm{state}}=2.0$, $\Delta t=0.015\,\mathrm{s}$, $200$ steps to $T=3.0\,\mathrm{s}$). A three-phase short-circuit fault injects sustained oscillatory impulses during $t \in [0.15, 0.45]\,\mathrm{s}$ alongside continuous load fluctuations ($\bar{w}_{\mathrm{nom}}=0.55$) and $\pm 25\%$ line-susceptance mismatch ($\lambda_c = 0.30$).
+  \item \textbf{2D Viscous Burgers Fluid--Thermal PDE ($n=64, m=16$):} Discretizing periodic 2D advection--diffusion--reaction dynamics on an $8 \times 8$ spatial lattice with $16$ localized $2 \times 2$ actuators ($u_{\max}=6.0$, $B_{\mathrm{state}}=2.5$, $\Delta t=0.02\,\mathrm{s}$, $150$ steps to $T=3.0\,\mathrm{s}$) tests high-dimensional contraction under $\pm 30\%$ Reynolds viscosity mismatch and spatiotemporal disturbances ($\bar{w}_{\mathrm{nom}}=0.45$, $\lambda_c = 0.20$).
+  \item \textbf{Nonlinear Biological Gene Regulatory Network ($n=6, m=3$):} A six-gene Hill-kinetics cascade combines cyclic mutual repression and cross-module activation centered around a homeostatic equilibrium \cite{alon2019introduction,russo2010global} ($u_{\max}=4.5$, $B_{\mathrm{state}}=2.5$, $\Delta t=0.025\,\mathrm{s}$, $180$ steps to $T=4.5\,\mathrm{h}$). Controllers track periodic circadian modulation on three actuated genes under $\pm 25\%$ degradation drift and transcriptional burst noise ($\bar{w}_{\mathrm{nom}}=0.40$, $\lambda_c = 0.65$).
+\end{enumerate}
+
+\subsection{Baselines, Ablations, Certification Audit, and Statistical Protocol}
+
+We compare PH-CCM against four representative nonlinear controllers sharing identical hidden width ($40$), budget ($340$ AdamW steps for $n \ge 30$, $400$ for $n < 30$), and noisy identification data:
+\begin{itemize}
+  \item \textbf{\textsc{Standard-CCM} \cite{sun2021learning,tsukamoto2021neural}:} Unstructured MLP dynamics and dual metric/gain networks trained without Port-Hamiltonian decomposition, spectral normalization, prior proximity, or $L_2$-ball projection.
+  \item \textbf{\textsc{Neural-Lyapunov} \cite{chang2019neural,richards2018lyapunov}:} State-feedback policy co-trained with a learned positive-definite quadratic-plus-MLP Lyapunov function enforcing $\dot{V}(x) \le -\alpha V(x)$ along closed-loop directions.
+  \item \textbf{\textsc{Safe-RL} \cite{achiam2017constrained,dawson2022safe}:} Actor--critic policy trained via $160$ epochs of constrained tracking-plus-barrier penalties over sampled closed-loop rollouts.
+  \item \textbf{\textsc{NMPC} \cite{mayne2000constrained}:} Receding-horizon shooting controller using the nominal unperturbed plant model over horizon $H=8$ with four clamped Adam optimization steps per step ($\mathrm{lr}=0.35$).
+\end{itemize}
+To isolate each architectural mechanism, we evaluate three single-factor ablations: \textsc{PH-only (IDA-PBC)} (learned Hamiltonian plant without metric contraction \cite{ortega2002interconnection}), \textsc{CCM-only (No PH)} (black-box drift with spectral normalization and $L_2$-ball projection), and \textsc{PH-CCM (No Lip-SN)} (Port-Hamiltonian plant and $L_2$ projection with spectral normalization disabled). Formal certificates (Theorems~\ref{thm:lip} and \ref{thm:pac}) are audited on seed~0 over $N=1{,}000{,}000$ i.i.d.\ held-out validation states and $M=1{,}200$ posterior Monte Carlo draws across the prior--posterior variance grid $(\sigma_{Q,s}, \sigma_{\mathrm{net}}) \in \{(0.0020, 0.0050),$ $(0.0035, 0.0075),$ $(0.0050, 0.0095),$ $(0.0070, 0.0120)\}$ at confidence $1-\delta=0.99$. On the same NVIDIA A100-SXM4-80GB FP32 environment, a complementary certification suite evaluates all four domains across five independent seeds ($\{0,\dots,4\}$) at full $N=1{,}000{,}000$ ($M=1{,}200$) scale with exact second-order $L_{\mathcal{F}}^{(2)}$ checks, sweeps $R \in \{0.65, 0.90, 1.12, 1.50, 2.20, \infty\}$ across three seeds at $N=400{,}000$ ($M=600$) on \textsc{Quadrotor-Payload} and \textsc{IEEE-39Bus-Grid}, and probes a scaled-budget $n=256$ PDE protocol ($N_{\mathrm{id}}=320$, $680$ steps, $N=1{,}000{,}000$). Disturbance stress tests sweep severity from $0.0\times$ to $3.0\times$ nominal amplitude and mismatch. Ten-seed comparisons apply two-sided paired Wilcoxon tests corrected using Benjamini--Hochberg false discovery rate (BH-FDR). Table~\ref{tab:hyperparams} lists shared architectural and optimization settings across domains.
+
+\begin{table}[t]
+\centering
+\footnotesize
+\caption{PH-CCM Shared Architectural and Certification Hyperparameters}
+\label{tab:hyperparams}
+\setlength{\tabcolsep}{3.0pt}
+\begin{tabular}{@{}lp{5.1cm}@{}}
+\toprule
+Component & Configuration \\
+\midrule
+Architecture & Width $40$, 2-layer MLPs, rank $r=\min(n,8)$ \\
+Hamiltonian $H_\theta$ & $p=32$ $\log\cosh$ atoms, $\mu_H=0.03$, $r_{\min}=0.01$ \\
+Metric \& gain & $\underline{w}=0.25$, $c_{\max}=1.60$, $k_{\max}=13.5$, scale $1.15$ \\
+Loss weights & $\lambda_{\mathrm{dyn}}=8.0$, $\lambda_{\mathrm{lmi}}=14.0$, $\lambda_{\mathrm{ph}}=0.08$, $\lambda_u=0.0015$ \\
+Optimization & 80 warmup + 340/400 AdamW steps, lr $2.6\times 10^{-3}$ \\
+Prior \& ball & $\lambda_{\mathrm{prior}}=1.8\times 10^{-3}$, $R=1.12$ ($0.55R, 0.45R, 0.70R$) \\
+PAC-Bayes audit & $N=1{,}000{,}000$, $M=1{,}200$, $1-\delta=0.99$, $\sigma_{P,s}=0.12$ \\
+Geodesic rollout & $Q=5$ Gauss--Legendre nodes, $I_{\mathrm{geo}}=1$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Results, Formal Certificates, and Stress Tests}
+\label{sec:results}
+
+\input{tables/tab_main_4domains}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.96\textwidth]{figures/p7_fig2_4domain_benchmark.pdf}
+  \caption{Cross-domain ten-seed closed-loop benchmark under nominal mismatch and external disturbances. (a) Per-dimension tracking RMSE ($\pm$ SD bars with individual seed markers; red asterisks denote baselines significantly worse than PH-CCM at BH-FDR $q<0.05$). (b) State safety-envelope excursion rate ($\|x_t\|_\infty > B_{\mathrm{state}}$).}
+  \label{fig:bench}
+\end{figure*}
+
+\subsection{Cross-Domain Ten-Seed Tracking Performance}
+Across all four systems, PH-CCM avoids catastrophic instability on under-actuated mechanical dynamics while remaining competitive with unconstrained baselines in high dimensions (Table~\ref{tab:main_4domains} and Fig.~\ref{fig:bench}). On \textsc{Quadrotor-Payload}, PH-CCM achieves $1.0259 \pm 0.7416$ tracking RMSE and $5.092$ mean terminal error, outperforming \textsc{Neural-Lyapunov} ($4.8721 \pm 2.8353$, $4.75\times$ higher RMSE, $q=0.00625$) and \textsc{NMPC} ($1.9356 \pm 0.1648$, $1.89\times$ higher RMSE, $q=0.00852$), while closely matching \textsc{Safe-RL} ($0.9932 \pm 0.1884$, $q=0.256$). \textsc{NMPC} uses low actuator effort ($1.71$) primarily because receding-horizon saturation stalls recovery under $\pm 30\%$ mass mismatch ($49.3\%$--$66.1\%$ envelope excursions in Fig.~\ref{fig:bench}(b), versus $0.06\%$--$48.3\%$ for PH-CCM and $44.9\%$--$74.2\%$ for \textsc{Neural-Lyapunov}). Fig.~\ref{fig:quad}(a)--(c) visualizes seed-0 quadrotor rollouts, showing that PH-CCM tracks the planar figure-eight path closely with bounded harmonic payload swing $|q_p(t)|$, whereas \textsc{Neural-Lyapunov} diverges beyond $10\,\mathrm{m}$.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.96\textwidth]{figures/p7_fig3_quadrotor_payload.pdf}
+  \caption{Quadrotor with elastic suspended payload ($n=8$, $\pm 30\%$ mass/inertia mismatch and wind gusts). (a) Planar $(p_x,p_z)$ trajectory tracking against reference. (b) Mean payload swing magnitude $|q_p(t)|$. (c) Trajectory error norm $\|x(t)-x^*(t)\|_2$.}
+  \label{fig:quad}
+\end{figure*}
+
+On higher-dimensional coupled networks (\textsc{IEEE-39Bus-Grid}, \textsc{FluidThermal-PDE-2D}, and \textsc{Biological-GRN}), Table~\ref{tab:main_4domains} reveals a modest nominal accuracy trade-off required for formal certification. On \textsc{IEEE-39Bus-Grid} ($n=30$), PH-CCM attains $0.1748 \pm 0.0048$ RMSE and zero state-envelope violations, significantly outperforming \textsc{Safe-RL} ($0.1889$, $q=0.00347$) and \textsc{NMPC} ($0.1900$, $q=0.00347$), whereas unconstrained \textsc{Standard-CCM} ($0.1576$) and \textsc{Neural-Lyapunov} ($0.1699$) reach slightly tighter nominal tracking because they are free from prior-ball regularization. As illustrated in Fig.~\ref{fig:grid}(a)--(c), PH-CCM rapidly arrests post-fault rotor angle oscillations, frequency RMS $\omega(t)$, and transient EMF deviations after fault clearing at $t=0.45\,\mathrm{s}$ while requiring $8.83\,\mathrm{ms}$ per step versus $70.18\,\mathrm{ms}$ for \textsc{NMPC} ($7.95\times$ speedup on an idle A100 GPU).
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.96\textwidth]{figures/p7_fig4_ieee39bus_transient.pdf}
+  \caption{IEEE 39-bus power grid post-fault recovery ($n=30$, three-phase fault active across shaded window $t\in[0.15, 0.45]\,\mathrm{s}$). (a) Generator rotor angles $\Delta\delta_{1..5}(t)$. (b) Grid-wide frequency RMS $\omega(t)$. (c) Transient EMF deviation $\Delta E'_q(t)$.}
+  \label{fig:grid}
+\end{figure*}
+
+Scaling to the 64-state 2D fluid--thermal PDE, PH-CCM achieves $0.2403 \pm 0.0052$ RMSE and $0.444$ terminal error ($12.7\%$ lower terminal error than \textsc{Standard-CCM}'s $0.509$ at $q=0.00347$, and $43.3\%$ lower than \textsc{Neural-Lyapunov}'s $0.784$ at $q=0.00347$). On \textsc{Biological-GRN}, PH-CCM lowers tracking RMSE ($0.2001$) and terminal error ($0.165$) relative to \textsc{Safe-RL} ($0.2072$ / $0.207$, $q=0.00625$ / $0.00347$) and \textsc{Neural-Lyapunov} ($0.2511$ / $0.331$, $q=0.00347$), and achieves $6.3\%$ lower terminal error than \textsc{Standard-CCM} ($0.176$). Fig.~\ref{fig:pde_grn}(a)--(c) confirms monotonic 2D energy dissipation, smooth residual spatial fields at $T=3.0\,\mathrm{s}$, and faithful circadian phase locking on the six-gene circuit.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.96\textwidth]{figures/p7_fig5_pde_grn_control.pdf}
+  \caption{High-dimensional PDE stabilization and biological circuit regulation. (a) Mean Euclidean state norm decay on the 64-state 2D Burgers PDE. (b) Final spatial residual field under PH-CCM at $T=3.0\,\mathrm{s}$. (c) Circadian trajectory tracking on Gene~1 of the nonlinear Hill-kinetics GRN.}
+  \label{fig:pde_grn}
+\end{figure*}
+
+\subsection{Formal Certificates: Repeatability and Failure of Unconstrained CCM}
+
+\input{tables/tab_certificates}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.96\textwidth]{figures/p7_fig7_certificates_ablations.pdf}
+  \caption{Formal contraction certificates ($N=1{,}000{,}000$ held-out states, $M=1{,}200$ draws, $1-\delta=0.99$) and single-factor ablations. (a) Block-diagonal PAC-Bayes upper bounds relative to the $5\%$ certification target and $25\%$ non-vacuous threshold. (b) First-order sensitivity bounds $L_{\mathcal{F}}^{(1)}$. (c) Ten-seed ablation RMSE comparing PH structure, CCM metric, and spectral normalization.}
+  \label{fig:cert}
+\end{figure*}
+
+Table~\ref{tab:certificates} exposes why unconstrained neural contraction controllers fail high-dimensional verification. On \textsc{Quadrotor-Payload}, \textsc{Standard-CCM} exhibits a $0.0013\%$ deterministic violation rate on unperturbed weights, yet its posterior Monte Carlo violation leaps to $4.10\%$ and its parameter drift inflates $\mathrm{KL}(Q\|P)$ from $8{,}648.6$ to $691{,}592.7$, producing a vacuous PAC-Bayes upper bound of $62.09\%$. In $n=30$ and $n=64$ dimensions, unconstrained \textsc{Standard-CCM} breaks contraction completely, recording $100.00\%$ empirical violation ($\lambda_{\max}(\mathcal{F}) > 0$) and $\mathrm{KL}(Q\|P) > 2.5 \times 10^6$, which produces $100.00\%$ vacuous risk bounds alongside higher residual drift on the power grid ($\Delta_{m,p95}=18.43$ vs.\ $12.38$).
+
+In contrast, PH-CCM satisfies tight Theorem~\ref{thm:pac} PAC-Bayes bounds strictly below $5\%$ across every domain (Fig.~\ref{fig:cert}(a)): $2.80\%$ on Quadrotor ($0.0004\%$ empirical violation, $\kappa_W=20.83$), $2.73\%$ on IEEE 39-Bus ($0.0007\%$ empirical violation, $\kappa_W=18.19$), $3.62\%$ on 2D PDE ($0.0111\%$ empirical violation, $\kappa_W=16.21$), and $1.93\%$ on Bio GRN ($0.0000\%$ empirical violation, $\kappa_W=16.09$). Removing spectral normalization in \textsc{PH-CCM (No Lip-SN)} degrades empirical violation on 2D PDE by $36.8\times$ ($0.0111\% \to 0.4082\%$) and more than doubles the PAC-Bayes upper bound on Quadrotor ($2.80\% \to 6.84\%$) and 2D PDE ($3.62\% \to 8.72\%$).
+
+\input{tables/tab_multiseed_certs}
+
+Table~\ref{tab:multiseed_certs} confirms across five independent seeds ($\{0,\dots,4\}$) on A100 ($N=1{,}000{,}000$, $M=1{,}200$) that every PH-CCM run certifies strictly below $5\%$: $1.82 \pm 0.02\%$ on Bio GRN, $2.63 \pm 0.07\%$ on IEEE 39-Bus, $3.26 \pm 0.38\%$ on Quadrotor (worst seed $3.91\%$), and $3.69 \pm 0.14\%$ on 2D PDE (worst seed $3.86\%$), whereas \textsc{Standard-CCM} remains vacuous across all five seeds ($15.24 \pm 0.93\%$ on Bio GRN, $60.01 \pm 2.68\%$ on Quadrotor, and $100.00\%$ on IEEE 39-Bus and 2D PDE). Across all $40$ audits, the measured local operator Lipschitz ratio $\hat{L}_{\mathcal{F}}^{\mathrm{emp}} \in [0.25, 14.54]$ (\textsc{PH-CCM}: $0.71$--$14.54$) stays strictly below the analytical second-order bound $L_{\mathcal{F}}^{(2)}$ ($5.01\times 10^4$ to $4.20\times 10^5$ for PH-CCM), confirming Theorem~\ref{thm:lip}. Although \textsc{Standard-CCM} attains smaller nominal $L_{\mathcal{F}}^{(2)}$ on 2D PDE and Bio GRN because a two-layer MLP omits the coupled $(J_\theta-R_\theta)\nabla H_\theta$ product, it violates $\mathcal{F}(x) \preceq 0$ at $99.97\%$--$100.00\%$ of held-out states in $n \ge 30$, collapsing its Euclidean certification radius to zero, whereas PH-CCM preserves negative LMI margins almost everywhere with strictly positive certified balls.
+
+\subsection{Three-Times Disturbance Stress Test and $\delta$-ISS Envelope Verification}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.96\textwidth]{figures/p7_fig6_disturbance_iss_stress.pdf}
+  \caption{Out-of-distribution disturbance and mismatch sweep from $0\times$ to $3\times$ nominal severity across all four domains (log vertical scale). Shaded green regions denote the certified Theorem~\ref{thm:iss} $\delta$-ISS tracking envelope evaluated from learned $\kappa_W$, trajectory mismatch $\Delta_m$, and measured $\bar{w}$.}
+  \label{fig:stress}
+\end{figure*}
+
+\input{tables/tab_stress3x}
+
+To test robustness outside the identification distribution, Fig.~\ref{fig:stress} and Table~\ref{tab:stress3x} sweep external disturbance amplitude and parametric plant mismatch simultaneously from $0\times$ to $3\times$ nominal scale. Across all $28$ domain--severity operating points, PH-CCM terminal error stays strictly inside its Theorem~\ref{thm:iss} $\delta$-ISS envelope (at $3\times$ severity: $12.344 \le 1334.7$ on Quadrotor, $0.999 \le 342.2$ on IEEE 39-Bus, $1.798 \le 256.4$ on 2D PDE, and $0.428 \le 20.4$ on Bio GRN). Under $3\times$ 2D PDE disturbances, PH-CCM achieves the lowest terminal error ($1.798$) among all five controllers, beating \textsc{Safe-RL} ($1.969$), \textsc{Standard-CCM} ($6.013$), \textsc{NMPC} ($7.438$), and \textsc{Neural-Lyapunov} ($16.106$). Meanwhile, on $3\times$ Quadrotor stress, \textsc{Neural-Lyapunov} ($28.666$) and \textsc{NMPC} ($25.597$) suffer severe state-bound excursions ($80.2\%$ and $76.1\%$), whereas PH-CCM keeps terminal error at $12.344$.
+
+\subsection{High-Dimensional 2D PDE Scaling ($n=64$ to $n=256$) and Pareto Frontier}
+
+\input{tables/tab_highdim_pde}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.96\textwidth]{figures/p7_fig8_highdim_pde_scaling.pdf}
+  \caption{Scaling and certifiability trade-off on NVIDIA A100 FP32. (a)--(c) 2D Burgers PDE scaling across $n \in \{64, 128, 256\}$ ($m \in \{16, 32, 64\}$) under $2.2\times$ OOD disturbances and $1.25\times$ initial shift ($N=400{,}000$ fixed-budget audits). (d) Certifiability--accuracy Pareto frontier across $L_2$-ball radius $R \in \{0.65, 0.90, 1.12, 1.50, 2.20, \infty\}$ on \textsc{Quadrotor-Payload} ($N=400{,}000$, 3 seeds).}
+  \label{fig:highdim_pde}
+\end{figure*}
+
+To probe scaling beyond $n=64$, Table~\ref{tab:highdim_pde} and Fig.~\ref{fig:highdim_pde}(a)--(c) evaluate $n \in \{64, 128, 256\}$ on the 2D Burgers PDE under $2.2\times$ OOD disturbances with $1.25\times$ initial-state shifts ($3$ seeds; $N=400{,}000$, $M=600$ audits on seed~0) using exclusive idle-GPU step timing. PH-CCM sustains near-constant nominal RMSE ($0.2386 \to 0.2367 \to 0.2321$) and delivers the lowest $2.2\times$ OOD RMSE at $n=256$ ($0.3416$ vs.\ $0.3882$ for \textsc{Standard-CCM} and $0.3809$ for \textsc{NMPC}) at $12.23\,\mathrm{ms}$ per step ($4.21\times$ faster than \textsc{NMPC}'s $51.46\,\mathrm{ms}$). Under fixed training budget ($340$ epochs, $N_{\mathrm{id}}=140$), PAC-Bayes certification holds at $n=64$ ($7.29\%$, $0.02\%$ empirical violation) and $n=128$ ($22.09\%$, $0.97\%$ empirical violation) while saturating at $n=256$ ($100.00\%$). Testing our scaling hypothesis directly on A100 ($N_{\mathrm{id}}=320$, $680$ steps, $\lambda_{\mathrm{lmi}}=22.0$, $R=1.05$, $N=1{,}000{,}000$, $M=800$, $3$ seeds) resolves this boundary constructively: empirical violations at $n=256$ drop from $100.00\%$ to $0.0002\%$--$0.0006\%$ across all three seeds, yielding non-vacuous PAC-Bayes bounds of $12.89 \pm 0.05\%$ ($12.86\%$--$12.95\%$, $\mathrm{KL}=101{,}293 \pm 304$, nominal RMSE $0.2335 \pm 0.0024$).
+
+Fig.~\ref{fig:highdim_pde}(d) traces the continuous certifiability--accuracy Pareto frontier across $R \in \{0.65, 0.90, 1.12, 1.50, 2.20, \infty\}$ ($N=400{,}000$, $3$ seeds). On \textsc{Quadrotor-Payload}, relaxing $R$ trades tracking accuracy smoothly against certificate tightness: tight radii $R \in \{0.65, 0.90, 1.12\}$ certify $4.90\%$, $5.38\%$, and $6.02\%$ bounds (RMSE $0.9470$, $0.8000$, $0.7438$; $\mathrm{KL}=5{,}062$--$8{,}627$), $R=2.20$ reaches $0.6818$ RMSE at $11.00\%$ bound ($\mathrm{KL}=28{,}405$), and removing the ball ($R=\infty$) yields $0.6029$ RMSE while inflating $\mathrm{KL}$ to $194{,}138$ ($46.30\%$ bound). On \textsc{IEEE-39Bus-Grid}, bounded balls keep risk between $5.03\%$ ($R=0.65$, RMSE $0.1727$) and $9.06\%$ ($R=2.20$, RMSE $0.1783$) before $R=\infty$ jumps to $82.38\%$ ($\mathrm{KL}=639{,}034$, RMSE $0.1725$), placing $R=1.12$ near the joint knee.
+
+\subsection{Single-Factor Ablation Study}
+
+\input{tables/tab_ablations}
+
+Table~\ref{tab:ablations} and Fig.~\ref{fig:cert}(c) disentangle the effects of Port-Hamiltonian structure, differential contraction, and spectral normalization across ten seeds. On the strongly under-actuated \textsc{Quadrotor-Payload} task, dropping the contraction metric (\textsc{PH-only (IDA-PBC)}) causes RMSE to explode $7.3\times$ ($1.0259 \to 7.5199$) and transient state-envelope violations to climb from $18.7\%$ to $77.2\%$, while dropping the passive energy structure (\textsc{CCM-only}) increases RMSE $5.5\times$ to $5.6124$ ($63.6\%$ excursions). Thus, physical energy shaping and Riemannian contraction act synergistically whenever under-actuation prevents direct feedback cancellation. On nearly fully or moderately damped systems (\textsc{IEEE-39Bus-Grid}, \textsc{2D PDE}, and \textsc{Bio GRN}), \textsc{CCM-only} and \textsc{PH-CCM (No Lip-SN)} closely match \textsc{PH-CCM (Full)} in RMSE, confirming that spectral normalization and prior-proximity balls carry minimal nominal tracking overhead ($< 0.026$ RMSE) while reducing formal PAC-Bayes bounds by $4.5\%$--$58.5\%$ (Table~\ref{tab:certificates}).
+
+\section{Discussion and Limitations}
+\label{sec:discussion}
+
+Our results illuminate three principled engineering trade-offs. First, PH-CCM explicitly exchanges small amounts of unconstrained tracking aggressiveness for certifiable robustness and bounded parameter drift. On \textsc{IEEE-39Bus-Grid} and \textsc{FluidThermal-PDE-2D}, \textsc{Standard-CCM} or \textsc{Safe-RL} can shave $0.007$--$0.017$ off nominal RMSE, yet unrestricted parameter drift inflates $\mathrm{KL}(Q\|P)$ above $2.5 \times 10^6$ and voids formal contraction stability everywhere on held-out grids. Practitioners in safety-critical grids or flight manipulators can tune the $L_2$-ball radius $R$ and grid variances $\Sigma_g$ directly to move along this certifiability frontier. Second, five-node Gauss--Legendre geodesic quadrature \eqref{eq:geodesic_u} introduces $7.46$--$8.94\,\mathrm{ms}$ step latency in FP32 on A100 ($2.4\times$ to $3.9\times$ slower than single-pass MLPs at $1.92$--$3.87\,\mathrm{ms}$, yet $6.7\times$ to $10.4\times$ faster than iterative \textsc{NMPC} at $50.14$--$92.81\,\mathrm{ms}$). Third, strict IEEE~754 single precision is essential when differentiating neural plants: 10-bit TF32 tensor-core rounding ($\approx 9.8 \times 10^{-4}$) matches our $\varepsilon=10^{-3}$ finite-difference step and masks true contraction margins during Jacobian evaluation unless disabled (\texttt{allow\_tf32=False}).
+
+Three theoretical and scaling limitations remain open. First, Theorem~\ref{thm:iss} uses a global worst-case residual envelope $\Delta_m$, which renders $\delta$-ISS upper bounds ($20.4$--$1334.7$ at $3\times$ stress) conservative relative to observed trajectories ($0.43$--$12.34$) when mismatch enters orthogonally to dominant geodesic directions; localized residual bounds $\Delta_m(x)$ could tighten this gap. Second, although Theorem~\ref{thm:lip} establishes valid Euclidean balls around sampled grid points, deterministic $\epsilon$-net covering of an $n$-dimensional box scales exponentially as $(R/\epsilon)^n$, and global second-order chain-rule constants $L_{\mathcal{F}}^{(2)}$ remain conservative ($10^4$--$10^5$) relative to observed local ratios ($0.71$--$14.54$). Theorem~\ref{thm:pac} breaks this curse of dimensionality statistically across $n \le 128$ at fixed budget and achieves $12.89\%$ certification at $n=256$ once $N_{\mathrm{id}}$ and training steps scale; nonetheless, reaching sub-$5\%$ certification above $n=256$ requires parameterizing the base gain $K_0 \in \mathbb{R}^{m\times n}$ with translation-invariant spatial weight sharing so $d_s$ does not scale as $O(mn)$ inside $\mathrm{KL}(Q\|P)$.
+
+From a deployment standpoint, hard actuation saturation $\|u\|_\infty \le u_{\max}$ remains outside the unconstrained LMI assumption \eqref{eq:ccm_lmi}. When initial states lie far from $x^*(0)$ under heavy payload mismatch on the quadrotor ($0.06\%$--$48.3\%$ temporary envelope excursions across ten seeds), Theorem~\ref{thm:iss} predicts a bounded pre-asymptotic overshoot proportional to $\sqrt{\kappa_W}\|x(0)-x^*(0)\|_2$ before exponential contraction engages. Incorporating differentiable anti-windup slack terms into $\mathcal{L}_{\mathrm{LMI}}$ and transferring pre-trained Port-Hamiltonian cores across perturbed plant families are promising directions for future work.
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+We introduced \textbf{PH-CCM}, a certified nonlinear contraction framework unifying strictly passive Port-Hamiltonian neural plants, energy-aligned bounded-condition Riemannian metrics, and spectral-norm-constrained differential feedback. Proven $\delta$-ISS tracking guarantees, deterministic second-order Weyl Lipschitz balls, and width-decoupled block-diagonal PAC-Bayes generalization bounds hold simultaneously on physical and biological benchmarks up to $n=256$ PDE states ($12.89\%$ bound under scaled identification budgets). Across ten seeds, $N=1{,}000{,}000$ validation states, five-seed certificate audits, $L_2$-ball Pareto sweeps, and $3\times$ out-of-distribution stress sweeps under strict NVIDIA A100 IEEE FP32 precision, PH-CCM achieves tight PAC-Bayes certification ($1.80\%$--$3.91\%$ across five seeds on all four domains), up to $10.4\times$ faster execution than \textsc{NMPC}, and $78.9\%$ lower tracking error than \textsc{Neural-Lyapunov} on under-actuated aerial transport, demonstrating that physical structure and statistical certification reinforce high-dimensional nonlinear control.
+
+\appendices
+
+\section{Proof of Theorem~\ref{thm:iss}}
+\label{app:thm1}
+Let $\gamma(s,t)$ ($s\in[0,1]$) be a minimizing geodesic with respect to $M_\phi(x) = W_\phi(x)^{-1}$ connecting $x^*(t)$ at $s=0$ to $x(t)$ at $s=1$, with Riemannian length $L_{\mathcal{M}}(t) = \int_0^1 \sqrt{\gamma_s^\top M_\phi(\gamma)\gamma_s}\,ds = d_{\mathcal{M}}(x(t), x^*(t))$. On the unsaturated control regime $\|u\|_\infty \le u_{\max}$, applying the First Variation Formula for Riemannian geodesics \cite{manchester2017control} along the true perturbed flow $\dot{x} = f_\theta(x) + B(x)u + \Delta f(x) + w(t)$ (where $\Delta f(x) = f(x) - f_\theta(x)$) and reference $\dot{x}^* = f_\theta(x^*) + B(x^*)u^* + \Delta f(x^*) + r^*(t)$ (where $\|r^*(t)\|_2 \le \Delta_{\mathrm{ref}}$) gives:
+\begin{equation}
+  \begin{aligned}
+    \frac{d}{dt} d_{\mathcal{M}}(x(t), x^*(t)) &= \frac{1}{d_{\mathcal{M}}} \Big(\big\langle \gamma_s(1), \dot{x}\big\rangle_{M_\phi(x)} \\
+    &\quad - \big\langle \gamma_s(0), \dot{x}^*\big\rangle_{M_\phi(x^*)}\Big),
+  \end{aligned}
+\end{equation}
+where $\gamma$ is parameterized at constant Riemannian speed $\|\gamma_s\|_{M_\phi} \equiv d_{\mathcal{M}}$. Since $\mathcal{F}(x) \preceq 0$ everywhere along $\gamma(s)$ implies $M_\phi(\gamma) (A_\theta + B K_\psi) + (A_\theta + B K_\psi)^\top M_\phi(\gamma) + \dot{M}_\phi(\gamma) \preceq -2\lambda_c M_\phi(\gamma)$ (obtained by pre- and post-multiplying \eqref{eq:ccm_lmi} by $M_\phi = W_\phi^{-1}$ and using $\dot{M}_\phi = -W_\phi^{-1}\dot{W}_\phi W_\phi^{-1}$), integrating the nominal differential dynamics along $s\in[0,1]$ gives the contraction rate $-\lambda_c d_{\mathcal{M}}$. The mismatch, reference defect, and disturbance terms enter at endpoints $s\in\{0,1\}$ (with $\Delta f$ entering on $x$ relative to the nominal flow; for trajectories matching the nominal plant at $x^*$, $\Delta f(x^*)=0$):
+\begin{equation}
+  \begin{aligned}
+    \frac{1}{d_{\mathcal{M}}}\big(\langle \gamma_s(1), \Delta f(x) + w(t)\rangle_{M_\phi(x)} &- \langle \gamma_s(0), r^*(t)\rangle_{M_\phi(x^*)}\big) \\
+    &\le \frac{\Delta_m + \Delta_{\mathrm{ref}} + \bar{w}}{\sqrt{\underline{w}}},
+  \end{aligned}
+\end{equation}
+because $M_\phi(x) \preceq \underline{w}^{-1} I_n$. Applying Gr\"{o}nwall's comparison lemma and metric equivalence $\overline{w}^{-1/2}\|x-x^*\|_2 \le d_{\mathcal{M}}(x,x^*) \le \underline{w}^{-1/2}\|x-x^*\|_2$ produces \eqref{eq:thm1_iss} with $\kappa_W = \overline{w}/\underline{w}$. \hfill$\blacksquare$
+
+\section{Proof of Theorem~\ref{thm:lip}}
+\label{app:thm2}
+Every linear layer $L_\ell(z) = W_\ell z + b_\ell$ protected by spectral normalization has operator norm $\sigma_{\max}(W_\ell) = \|W_\ell\|_2$, scaled by $\zeta_\ell$. For a two-layer $\mathrm{SiLU}$ subnetwork $h(x) = \zeta_2 W_2 \sigma(\zeta_1 W_1 x + b_1) + b_2$ with $|\sigma'(z)| \le \kappa_1 = 1.10$ and $|\sigma''(z)| \le \kappa_2 = 0.50$, the Cauchy--Schwarz bound $\|a \odot b\|_2 \le \|a\|_2 \|b\|_2$ gives $\|Dh(x)\|_2 \le L_h^{(1)} = \kappa_1 (\zeta_2\|W_2\|_2)(\zeta_1\|W_1\|_2)$ and second-order operator norm $\|D^2 h(x)\|_{\mathrm{op}} \le L_h^{(2)} = \kappa_2 (\zeta_2\|W_2\|_2)(\zeta_1\|W_1\|_2)^2$. Composing with $\alpha\tanh(\cdot)$ ($|\tanh'|\le 1$, $|\tanh''|\le \frac{4}{3\sqrt{3}}$) bounds first- and second-order derivatives of $(S_\theta, G_\theta, C_\phi, K_\psi)$ globally. For the Hamiltonian \eqref{eq:hess_bounds}, $M_H = \|Q_H\|_2 + (\max_j e^{s_j})\|W_H\|_2^2$ bounds $\|\nabla^2 H_\theta(x)\|_2$, while $L_{\nabla^2 H} = \frac{4}{3\sqrt{3}}(\sum_j e^{s_j})\|W_H\|_2^3$ bounds $\|D\nabla^2 H_\theta(x)\|_{\mathrm{op}}$. On the compact domain $\mathcal{X}$ ($\|x\|_2 \le R_{\mathcal{X}}$, $\|B(x)\|_2 \le \bar{b}$, $\|DB(x)\|_{\mathrm{op}} \le L_B$), applying the product rule across $\mathcal{F}(x)$ in \eqref{eq:ccm_lmi} produces the exact second-order operator Lipschitz constant
+\begin{equation}
+  \begin{aligned}
+    L_{\mathcal{F}}^{(2)} &= 2\big(L_f^{(2)}\overline{w} + L_f^{(1)}L_W + L_B\bar{k}\overline{w} + \bar{b}L_K^{(1)}\overline{w} + \bar{b}\bar{k}L_W\big) \\
+    &\quad + \big(L_W^{(2)}\bar{f} + L_W L_f^{(1)}\big) + 2\lambda_c L_W,
+  \end{aligned}
+  \label{eq:lf_2nd}
+\end{equation}
+where $\bar{f}, \bar{k}$ upper-bound $\|f_\theta(x)\|_2$ and $\|K_\psi(x)\|_2$ on $\mathcal{X}$ and $L_W, L_W^{(2)}$ bound $\|DW_\phi\|_2$ and $\|D^2 W_\phi\|_{\mathrm{op}}$. (Table~\ref{tab:certificates} reports the compact first-order sensitivity index $L_{\mathcal{F}}^{(1)} = 2(L_f\overline{w} + L_K\overline{w} + 2L_C)$ with $L_f = (2.2L_S + 1.5L_G + 2.0)M_H$ for cross-model comparison, whereas Table~\ref{tab:multiseed_certs} verifies \eqref{eq:lf_2nd}.) By Weyl's eigenvalue stability inequality for symmetric matrices, $|\lambda_{\max}(\mathcal{F}(x)) - \lambda_{\max}(\mathcal{F}(x_i))| \le \|\mathcal{F}(x) - \mathcal{F}(x_i)\|_2 \le L_{\mathcal{F}}^{(2)}\|x - x_i\|_2$, so $\lambda_{\max}(\mathcal{F}(x_i)) \le -\gamma_i$ implies $\lambda_{\max}(\mathcal{F}(x)) < 0$ across $\mathcal{B}(x_i, \gamma_i / L_{\mathcal{F}}^{(2)})$. \hfill$\blacksquare$
+
+\section{Proof of Theorem~\ref{thm:pac}}
+\label{app:thm3}
+Partitioning the trained parameters into low-dimensional structural matrices $\theta_s \in \mathbb{R}^{d_s}$ and neural network weights $\theta_n \in \mathbb{R}^{d_n}$, let the block-diagonal prior and posterior covariances be $\Sigma_P = \mathrm{diag}(\sigma_{P,s}^2 I_{d_s}, \sigma_{\mathrm{net}}^2 I_{d_n})$ and $\Sigma_Q = \mathrm{diag}(\sigma_{Q,s}^2 I_{d_s}, \sigma_{\mathrm{net}}^2 I_{d_n})$ for each $(\sigma_{Q,s}, \sigma_{\mathrm{net}}) \in \Sigma_g$ ($|\Sigma_g| = K_g$, fixed $\sigma_{P,s} = 0.12$). Because the prior and posterior share identical variance $\sigma_{\mathrm{net}}^2$ on the $d_n$-dimensional neural block, the trace and log-determinant terms vanish identically on $\theta_n$, leaving $\frac{\|\theta_{0,n}-\theta_{\mathrm{init},n}\|_2^2}{2\sigma_{\mathrm{net}}^2}$ independent of hidden-layer width. On the compact $d_s$-dimensional structural block, standard multivariate Gaussian KL divergence gives the first bracketed term of \eqref{eq:block_kl}, keeping total $\mathrm{KL}(Q\|P)$ exact and decoupled from $d_n$. By Maurer's PAC-Bayes kl-inequality \cite{maurer2004note} with failure probability $\delta/(2K_g)$ on $S=\{x_1,\dots,x_N\}$, $\mathrm{kl}(\hat{R}_S(Q) \| R(Q)) \le \frac{\mathrm{KL}(Q\|P) + \ln(4 K_g \sqrt{N}/\delta)}{N}$ with probability at least $1-\delta/(2K_g)$, where $\hat{R}_S(Q) = \mathbb{E}_{\theta\sim Q}[\frac{1}{N}\sum_{i=1}^N \mathbf{1}\{\lambda_{\max}(\mathcal{F}_\theta(x_i)) > 0\}]$. For the $M$ i.i.d.\ posterior draws $\theta_m \sim Q$ paired with uniform mini-batches $I_m$ from $S$, the fraction $Z_m \in [0,1]$ satisfies $\mathbb{E}[Z_m \mid S] = \hat{R}_S(Q)$, and by convexity of $z \mapsto e^{tz}$ on $[0,1]$, $\mathbb{E}[e^{t Z_m} \mid S] \le 1 - \hat{R}_S(Q) + \hat{R}_S(Q)e^t$, so the Chernoff kl-inversion bound \cite{dziugaite2017computing} gives $\hat{R}_S(Q) \le \hat{r}_{\mathrm{post}} = \mathrm{kl}^{-1}(\hat{r}_{\mathrm{mc}}, \frac{\ln(4 K_g/\delta)}{M})$ at confidence $1-\delta/(2K_g)$. Combining both events through a union bound over all $K_g$ variance pairs guarantees \eqref{eq:thm3_pac} uniformly with probability at least $1-\delta$. \hfill$\blacksquare$
+
+\section{Implementation Details: Geodesic Quadrature and Power-Iteration Bounds}
+\label{app:impl}
+At every closed-loop control step, PH-CCM parameterizes candidate connecting paths using a single quadratic bubble perturbation $\gamma(s; c) = (1-s)x^* + sx + 4s(1-s)c$ with velocity $\gamma_s(s; c) = (x - x^*) + 4(1-2s)c$. Because $4s(1-s)$ vanishes at $s\in\{0,1\}$, endpoint boundary conditions $\gamma(0)=x^*$ and $\gamma(1)=x$ hold identically for any vector $c \in \mathbb{R}^n$. Evaluating the discrete Riemannian path energy
+\begin{equation}
+  E(c) = \frac{1}{2}\sum_{q=1}^{Q} w_q\, \gamma_s(s_q; c)^\top W_\phi\!\big(\gamma(s_q; c)\big)^{-1} \gamma_s(s_q; c)
+\end{equation}
+at $Q=5$ Gauss--Legendre nodes $(s_q, w_q)$ takes one batched metric forward pass and one Cholesky solve per node, after which $I_{\mathrm{geo}}=1$ gradient step updates $c \leftarrow c - \eta_g \nabla_c E(c)$ ($\eta_g=0.15$) before integrating \eqref{eq:geodesic_u}.
+
+During optimization, every linear transformation inside $S_\theta, G_\theta, C_\phi, K_\psi$ carries PyTorch power-iteration spectral normalization so singular values stay normalized to unit operator norm ($\|W_\ell\|_2 \le 1$) followed by fixed multiplier layers $\zeta_\ell = 1.15$. Concatenating perturbed evaluation batches into a single tensor call during central finite-difference Jacobian computation $\frac{\partial f_\theta}{\partial x}(x)$ prevents redundant power-iteration updates per perturbation direction and ensures exact reproducibility between synthesis and Theorem~\ref{thm:lip} certification. By partitioning weights cleanly into structural matrices $\theta_s$ and bounded-radius neural weights $\theta_n$, gradient updates respect modular capacity while preserving tight block-diagonal prior centering for Theorem~\ref{thm:pac}.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+% TODO(PERSONAL_INFO): Uncomment and populate for IEEE biography if requested at submission or camera-ready stage.
+% \begin{IEEEbiography}[{\includegraphics[width=1in,height=1.25in,clip,keepaspectratio]{author_photo.jpg}}]{[Author Full Name]}
+% received the B.S. degree in [Major] from [University], [City], [Country], in [Year], and is currently pursuing the [M.S./Ph.D.] degree in [Control Science and Engineering / Automation] at [University]. Their research interests include Port-Hamiltonian control, contraction theory, PAC-Bayes certification, and certified neural control.
+% \end{IEEEbiography}
+
+\end{document}

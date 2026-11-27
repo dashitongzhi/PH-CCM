@@ -1,0 +1,23 @@
+\begin{table*}[t]
+\centering
+\caption{Five-Seed Certificate Repeatability and Exact Second-Order Theorem 2 Lipschitz Audit ($N=1{,}000{,}000$, $M=1{,}200$, NVIDIA A100 FP32)}
+\label{tab:multiseed_certs}
+\setlength{\tabcolsep}{5.2pt}
+\begin{tabular}{llrrrrr}
+\toprule
+Domain & Architecture & PAC-Bayes (Mean$\pm$SD) $\downarrow$ & Worst-Seed $\downarrow$ & Mean $\mathrm{KL}(Q\|P)$ $\downarrow$ & Exact $L_{\mathcal{F}}^{(2)}$ & Emp.\ $\hat{L}_{\mathcal{F}}^{\mathrm{emp}}$ \\
+\midrule
+Quadrotor & \textbf{PH-CCM} & 3.26$\pm$0.38\% & 3.91\% & 11203 & 1.31e+05 & 10.31 \\
+ & Std-CCM & 60.01$\pm$2.68\% & 62.80\% & 593376 & 1.66e+04 & 10.31 \\
+\cmidrule(lr){1-7}
+IEEE 39-Bus & \textbf{PH-CCM} & 2.63$\pm$0.07\% & 2.68\% & 10840 & 3.93e+05 & 2.73 \\
+ & Std-CCM & 100.00$\pm$0.00\% & 100.00\% & 3908295 & 3.52e+04 & 5.95 \\
+\cmidrule(lr){1-7}
+2D PDE & \textbf{PH-CCM} & 3.69$\pm$0.14\% & 3.86\% & 16307 & 3.81e+05 & 0.81 \\
+ & Std-CCM & 100.00$\pm$0.00\% & 100.00\% & 2596404 & 1.70e+03 & 0.27 \\
+\cmidrule(lr){1-7}
+Bio GRN & \textbf{PH-CCM} & 1.82$\pm$0.02\% & 1.84\% & 5251 & 5.32e+04 & 0.97 \\
+ & Std-CCM & 15.24$\pm$0.93\% & 16.16\% & 137552 & 1.28e+03 & 0.71 \\
+\bottomrule
+\end{tabular}
+\end{table*}

@@ -1,0 +1,35 @@
+\begin{table*}[t]
+\centering
+\caption{Cross-Domain Ten-Seed Tracking Performance Under Nominal Disturbance and Model Mismatch (Mean $\pm$ SD; Bold = Domain Best; $^*$ BH-FDR $q<0.05$, $^{**}$ $q<0.01$ vs.\ PH-CCM)}
+\label{tab:main_4domains}
+\setlength{\tabcolsep}{6.5pt}
+\begin{tabular}{llcccc}
+\toprule
+Domain & Controller & Track RMSE $\downarrow$ & Terminal $\|e_T\|_2$ $\downarrow$ & Control Effort $\downarrow$ & Step Time (ms) $\downarrow$ \\
+\midrule
+Quadrotor & \textbf{PH-CCM} & 1.0259$\pm$0.7416 & 5.092$\pm$6.492 & 15.04 & 8.94 \\
+ & Standard-CCM & \textbf{0.6357$\pm$0.0785} & \textbf{1.739$\pm$0.510} & 12.28 & 6.54 \\
+ & Neural-Lyapunov & 4.8721$\pm$2.8353$^{**}$ & 29.621$\pm$18.910 & 12.46 & 3.87 \\
+ & NMPC & 1.9356$\pm$0.1648$^{**}$ & 8.705$\pm$0.704 & \textbf{1.71} & 92.81 \\
+ & Safe-RL & 0.9932$\pm$0.1884 & 3.965$\pm$1.316 & 7.79 & \textbf{3.61} \\
+\cmidrule(lr){1-6}
+IEEE 39-Bus & \textbf{PH-CCM} & 0.1748$\pm$0.0048 & 0.688$\pm$0.061 & 6.47 & 8.83 \\
+ & Standard-CCM & \textbf{0.1576$\pm$0.0046}$^{**}$ & \textbf{0.448$\pm$0.057} & 2.45 & 7.05 \\
+ & Neural-Lyapunov & 0.1699$\pm$0.0032$^{**}$ & 0.487$\pm$0.049 & \textbf{0.24} & \textbf{2.86} \\
+ & NMPC & 0.1900$\pm$0.0023$^{**}$ & 0.959$\pm$0.018 & 8.73 & 70.18 \\
+ & Safe-RL & 0.1889$\pm$0.0041$^{**}$ & 0.814$\pm$0.031 & 8.53 & 2.90 \\
+\cmidrule(lr){1-6}
+2D PDE & \textbf{PH-CCM} & 0.2403$\pm$0.0052 & 0.444$\pm$0.022 & 7.55 & 7.46 \\
+ & Standard-CCM & 0.2409$\pm$0.0029 & 0.509$\pm$0.010 & 3.63 & 5.95 \\
+ & Neural-Lyapunov & 0.2681$\pm$0.0059$^{**}$ & 0.784$\pm$0.119 & \textbf{2.18} & \textbf{1.92} \\
+ & NMPC & 0.2413$\pm$0.0026 & \textbf{0.387$\pm$0.009} & 4.67 & 50.14 \\
+ & Safe-RL & \textbf{0.2330$\pm$0.0047}$^{**}$ & 0.411$\pm$0.009 & 8.91 & 2.08 \\
+\cmidrule(lr){1-6}
+Bio GRN & \textbf{PH-CCM} & 0.2001$\pm$0.0143 & 0.165$\pm$0.018 & 1.04 & 7.66 \\
+ & Standard-CCM & 0.1981$\pm$0.0131 & 0.176$\pm$0.007 & 0.75 & 5.96 \\
+ & Neural-Lyapunov & 0.2511$\pm$0.0109$^{**}$ & 0.331$\pm$0.046 & \textbf{0.06} & 3.01 \\
+ & NMPC & \textbf{0.1968$\pm$0.0134} & \textbf{0.118$\pm$0.005} & 0.65 & 66.48 \\
+ & Safe-RL & 0.2072$\pm$0.0135$^{**}$ & 0.207$\pm$0.011 & 1.12 & \textbf{2.95} \\
+\bottomrule
+\end{tabular}
+\end{table*}

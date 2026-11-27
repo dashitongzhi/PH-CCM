@@ -1,0 +1,27 @@
+\begin{table*}[t]
+\centering
+\caption{Formal Sensitivity, Residual Drift, and PAC-Bayes Certificates ($N=1{,}000{,}000$ Held-Out States, $M=1{,}200$, $1-\delta=0.99$; Bold = Domain Best)}
+\label{tab:certificates}
+\setlength{\tabcolsep}{4.8pt}
+\begin{tabular}{llrrrrrr}
+\toprule
+Domain & Architecture & Emp.\ Viol.\ $\downarrow$ & PAC-Bayes Bound $\downarrow$ & Sensitivity $L_{\mathcal{F}}^{(1)}$ $\downarrow$ & Metric $\kappa_W$ $\downarrow$ & Drift $\Delta_{m,p95}$ $\downarrow$ & $\mathrm{KL}(Q\|P)$ $\downarrow$ \\
+\midrule
+Quadrotor & \textbf{PH-CCM (Full)} & \textbf{0.00\%} & \textbf{2.80\%} & 401.8 & 20.83 & 3.20 & \textbf{8648.6} \\
+ & PH-CCM (No Lip-SN) & 0.10\% & 6.84\% & \textbf{393.2} & 20.03 & 2.80 & 27010.5 \\
+ & Standard-CCM & 0.00\% & 62.09\% & 415.3 & \textbf{18.59} & \textbf{2.61} & 691592.7 \\
+\cmidrule(lr){1-8}
+IEEE 39-Bus & \textbf{PH-CCM (Full)} & \textbf{0.00\%} & \textbf{2.73\%} & 443.7 & \textbf{18.19} & \textbf{12.38} & 10983.1 \\
+ & PH-CCM (No Lip-SN) & 0.00\% & 2.86\% & \textbf{397.7} & 18.61 & 14.24 & \textbf{10767.0} \\
+ & Standard-CCM & 100.00\% & 100.00\% & 666.0 & 22.64 & 18.43 & 4412952.7 \\
+\cmidrule(lr){1-8}
+2D PDE & \textbf{PH-CCM (Full)} & \textbf{0.01\%} & \textbf{3.62\%} & 147.4 & 16.21 & 5.72 & \textbf{16284.1} \\
+ & PH-CCM (No Lip-SN) & 0.41\% & 8.72\% & 140.2 & 16.30 & 5.73 & 25202.9 \\
+ & Standard-CCM & 100.00\% & 100.00\% & \textbf{105.3} & \textbf{12.21} & \textbf{5.33} & 2562787.8 \\
+\cmidrule(lr){1-8}
+Bio GRN & \textbf{PH-CCM (Full)} & \textbf{0.00\%} & \textbf{1.93\%} & 203.1 & 16.09 & 0.66 & \textbf{5259.9} \\
+ & PH-CCM (No Lip-SN) & 0.00\% & 2.74\% & 209.0 & 16.28 & 0.89 & 7890.6 \\
+ & Standard-CCM & \textbf{0.00\%} & 14.25\% & \textbf{109.7} & \textbf{14.05} & \textbf{0.51} & 125658.9 \\
+\bottomrule
+\end{tabular}
+\end{table*}
